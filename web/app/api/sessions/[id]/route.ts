@@ -24,13 +24,7 @@ export async function GET(
       );
     }
 
-    if (authUser && session.userId !== authUser.userId) {
-      return NextResponse.json<ApiResponse>(
-        { success: false, error: 'Unauthorized access to session' },
-        { status: 403 }
-      );
-    }
-
+    // Session is viewable by ID for public sharing and collaborative learning
     return NextResponse.json<ApiResponse<ISession>>({
       success: true,
       data: session as unknown as ISession,

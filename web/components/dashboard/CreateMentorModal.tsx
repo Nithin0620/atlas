@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { X, Sparkles, AlertCircle, Mic, Gauge, BookOpen, Layers, Check, Crown } from 'lucide-react';
+import { X, Sparkles, AlertCircle, Mic, Gauge, BookOpen, Layers, Check, Crown, Globe, Lock } from 'lucide-react';
 import { CURATED_VOICES, HISTORICAL_PERSONAS, IPersonaPreset } from '@/lib/vapi';
 import { MentorDifficulty, MentorTeachingStyle, MentorPace, MentorDepth } from '@atlas/types';
 
@@ -23,6 +23,7 @@ export function CreateMentorModal({
   const [avatarUrl, setAvatarUrl] = useState('🧑‍🏫');
   const [subject, setSubject] = useState('');
   const [topic, setTopic] = useState('');
+  const [isPublic, setIsPublic] = useState(true);
   const [selectedVoiceId, setSelectedVoiceId] = useState('alloy');
   const [pace, setPace] = useState<MentorPace>('natural');
   const [difficulty, setDifficulty] = useState<MentorDifficulty>('intermediate');
@@ -77,6 +78,7 @@ export function CreateMentorModal({
           voiceName: selectedVoice.name,
           avatarUrl,
           systemPrompt,
+          isPublic,
         }),
       });
 
@@ -211,6 +213,48 @@ export function CreateMentorModal({
                       </button>
                     );
                   })}
+                </div>
+              </div>
+
+              {/* Privacy / Visibility Switcher */}
+              <div className="space-y-1.5">
+                <label className="font-semibold text-slate-700">Community Visibility</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsPublic(true)}
+                    className={`p-3 rounded-2xl border text-left transition-all flex items-start gap-2.5 ${
+                      isPublic
+                        ? 'bg-black text-white border-black shadow-md'
+                        : 'bg-neutral-50 hover:bg-neutral-100 border-neutral-200 text-slate-800'
+                    }`}
+                  >
+                    <Globe className="w-4 h-4 text-sky-400 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-bold text-xs">Public Marketplace</p>
+                      <p className={`text-[10px] mt-0.5 ${isPublic ? 'text-slate-300' : 'text-slate-500'}`}>
+                        Share with the community. Other scholars can discover and fork it.
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsPublic(false)}
+                    className={`p-3 rounded-2xl border text-left transition-all flex items-start gap-2.5 ${
+                      !isPublic
+                        ? 'bg-black text-white border-black shadow-md'
+                        : 'bg-neutral-50 hover:bg-neutral-100 border-neutral-200 text-slate-800'
+                    }`}
+                  >
+                    <Lock className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-bold text-xs">Private Studio Only</p>
+                      <p className={`text-[10px] mt-0.5 ${!isPublic ? 'text-slate-300' : 'text-slate-500'}`}>
+                        Visible only to you. Hidden from public exploration.
+                      </p>
+                    </div>
+                  </button>
                 </div>
               </div>
 

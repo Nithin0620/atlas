@@ -160,7 +160,9 @@ export default function DashboardPage() {
         {/* 1. Mentor Launcher Section */}
         <MentorLauncher
           mentors={mentors}
+          currentUserId={userData?._id}
           onOpenCreateMentor={() => setIsCreateModalOpen(true)}
+          onMentorUpdated={loadDashboardData}
         />
 
         {/* 2-Column Grid: Flashcards & Recent Sessions */}

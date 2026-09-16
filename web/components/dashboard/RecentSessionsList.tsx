@@ -128,6 +128,22 @@ export function RecentSessionsList({ sessions }: RecentSessionsListProps) {
                       </span>
                     ) : null}
 
+                    {session._id && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const url = `${window.location.origin}/share/${session._id}`;
+                          navigator.clipboard.writeText(url);
+                          alert('🔗 Shareable link copied to clipboard!');
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-medium text-black bg-neutral-100 hover:bg-neutral-200 border border-neutral-200 transition-colors shadow-sm"
+                        title="Copy Public Share Link"
+                      >
+                        <Sparkles className="w-3 h-3" />
+                        <span>Share Call</span>
+                      </button>
+                    )}
+
                     <span className="inline-flex items-center gap-1 bg-neutral-100 px-2.5 py-1 rounded-full font-medium text-slate-700">
                       <Clock className="w-3 h-3" />
                       <span>{formatDuration(session.durationSeconds || 0)}</span>

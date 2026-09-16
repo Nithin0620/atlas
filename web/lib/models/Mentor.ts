@@ -34,6 +34,15 @@ const MentorSchema = new Schema<MentorDocument>(
     voiceName: { type: String },
     vapiAssistantId: { type: String },
     systemPrompt: { type: String },
+    isPublic: { type: Boolean, default: true, index: true },
+    creatorId: { type: String, index: true },
+    creatorName: { type: String },
+    creatorHandle: { type: String },
+    forkCount: { type: Number, default: 0 },
+    forkedFromId: { type: Schema.Types.ObjectId, ref: 'Mentor' },
+    callCount: { type: Number, default: 0 },
+    tags: [{ type: String }],
+    isFeatured: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

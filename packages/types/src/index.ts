@@ -36,7 +36,17 @@ export interface IMentor {
   voiceName?: string;
   vapiAssistantId?: string;
   systemPrompt?: string;
+  isPublic?: boolean;
+  creatorId?: string;
+  creatorName?: string;
+  creatorHandle?: string;
+  forkCount?: number;
+  forkedFromId?: string;
+  callCount?: number;
+  tags?: string[];
+  isFeatured?: boolean;
   createdAt?: string | Date;
+  updatedAt?: string | Date;
 }
 
 export interface ISessionTurn {

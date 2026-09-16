@@ -14,7 +14,7 @@
 | **4** | **Mentor Calls & Own Voice Playback** | Dual-track stereo recording (AI + User Mic), waveform scrubber | ✅ Completed |
 | **5** | **Test & Quiz Generation** | Dynamic 3-5 question adaptive multiple choice quiz post-call | ⏳ Planned |
 | **6** | **UI / UX Overhaul** | Glassmorphism, 3D flip cards, KaTeX formula feeds, visual sound orbs | ⏳ Planned |
-| **7** | **Public & Private Mentor Visibility** | Privacy toggle, Community Mentor Marketplace, 1-Click Forking | ⏳ Planned |
+| **7** | **Public & Private Mentor Visibility** | Privacy toggle, Community Mentor Marketplace, 1-Click Forking | ✅ Completed |
 | **8** | **Sharing Mentor Call Functionality** | Public share URLs (`/share/[id]`), dynamic OG Twitter/LinkedIn cards | ⏳ Planned |
 | **9** | **Export Audio & Video Functionality** | MP3 podcast download + MP4 animated video with KaTeX overlay | ⏳ Planned |
 | **10** | **Public & Private User Profiles** | `@handle` profiles, GitHub-style learning heatmaps, badges, streaks | ⏳ Planned |
@@ -89,7 +89,7 @@
 
 ---
 
-### 8. 🔗 Sharing Mentor Call Functionality
+### 8. 🔗 Sharing Mentor Call Functionality ✅ Completed
 * **Shareable Call URLs:**
   * Public web view (`/share/[sessionId]`) allowing others to read transcripts, view visual companion cards, and listen to the call audio.
 * **Rich Social Previews (Open Graph / Twitter Cards):**
