@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-// POST /api/sessions - Save completed voice session, auto-extract debrief and generate flashcards
+// POST /api/sessions - Create new session (in-progress) or save completed voice session
 export async function POST(req: NextRequest) {
   try {
     await connectToDatabase();
@@ -56,39 +56,61 @@ export async function POST(req: NextRequest) {
 
     const durationSeconds = Number(body.durationSeconds) || 0;
     const summaryText = body.summary || '';
+    const status = body.status || (durationSeconds > 0 || summaryText ? 'completed' : 'in-progress');
+    const transcript = Array.isArray(body.transcript) ? body.transcript : [];
+    const companionEvents = Array.isArray(body.companionEvents) ? body.companionEvents : [];
 
-    // Extract key takeaways from summary text or bullet lines
-    const lines = summaryText
-      .split('\n')
-      .map((l: string) => l.trim())
-      .filter((l: string) => l.length > 5);
+    // Compute metrics
+    const userTurns = transcript.filter((t: any) => t.role === 'user').length;
+    const assistantTurns = transcript.filter((t: any) => t.role === 'assistant').length;
+    const latencyTurns = transcript.filter((t: any) => typeof t.latencyMs === 'number' && t.latencyMs > 0);
+    const averageTurnLatencyMs = latencyTurns.length > 0
+      ? Math.round(latencyTurns.reduce((acc: number, t: any) => acc + t.latencyMs, 0) / latencyTurns.length)
+      : body.metrics?.averageTurnLatencyMs || 0;
 
-    const keyTakeaways: string[] = [];
-    lines.forEach((line: string) => {
-      if (line.startsWith('AI:') || line.startsWith('Mentor:')) {
-        const clean = line.replace(/^(AI|Mentor):\s*/i, '');
-        if (clean.length > 25 && keyTakeaways.length < 4) {
-          keyTakeaways.push(clean.slice(0, 180));
-        }
-      }
-    });
+    let keyTakeaways: string[] = Array.isArray(body.keyTakeaways) ? body.keyTakeaways : [];
 
     if (keyTakeaways.length === 0 && summaryText) {
-      keyTakeaways.push('Completed voice tutoring exploration session.');
+      const lines = summaryText
+        .split('\n')
+        .map((l: string) => l.trim())
+        .filter((l: string) => l.length > 5);
+
+      lines.forEach((line: string) => {
+        if (line.startsWith('AI:') || line.startsWith('Mentor:')) {
+          const clean = line.replace(/^(AI|Mentor):\s*/i, '');
+          if (clean.length > 25 && keyTakeaways.length < 4) {
+            keyTakeaways.push(clean.slice(0, 180));
+          }
+        }
+      });
+
+      if (keyTakeaways.length === 0 && status === 'completed') {
+        keyTakeaways.push('Completed voice tutoring exploration session.');
+      }
     }
 
     // 1. Create Session
     const session = await Session.create({
       userId,
       mentorId: body.mentorId,
+      status,
       durationSeconds,
       summary: summaryText,
       keyTakeaways,
-      transcript: body.transcript || [],
+      transcript,
+      companionEvents,
+      metrics: {
+        userTurns: body.metrics?.userTurns ?? userTurns,
+        assistantTurns: body.metrics?.assistantTurns ?? assistantTurns,
+        averageTurnLatencyMs,
+      },
+      startedAt: body.startedAt ? new Date(body.startedAt) : new Date(),
+      endedAt: status === 'completed' ? new Date() : undefined,
     });
 
-    // 2. Automatically generate 1-2 Flashcards from key takeaways if any exist
-    if (keyTakeaways.length > 0) {
+    // 2. Automatically generate Flashcards if completed with takeaways
+    if (status === 'completed' && keyTakeaways.length > 0) {
       const flashcardsToInsert = keyTakeaways.slice(0, 2).map((takeaway, idx) => ({
         userId,
         sessionId: session._id,
@@ -103,11 +125,13 @@ export async function POST(req: NextRequest) {
       await Flashcard.insertMany(flashcardsToInsert).catch(() => {});
     }
 
-    // 3. Increment User's totalCallMinutes and maintain learningStreak
-    const callMinutesToAdd = Math.max(1, Math.ceil(durationSeconds / 60));
-    await User.findByIdAndUpdate(userId, {
-      $inc: { totalCallMinutes: callMinutesToAdd },
-    }).catch(() => {});
+    // 3. Increment User's totalCallMinutes if completed
+    if (status === 'completed' && durationSeconds > 0) {
+      const callMinutesToAdd = Math.max(1, Math.ceil(durationSeconds / 60));
+      await User.findByIdAndUpdate(userId, {
+        $inc: { totalCallMinutes: callMinutesToAdd },
+      }).catch(() => {});
+    }
 
     return NextResponse.json<ApiResponse<ISession>>(
       {

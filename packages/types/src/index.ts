@@ -39,15 +39,49 @@ export interface IMentor {
   createdAt?: string | Date;
 }
 
+export interface ISessionTurn {
+  role: 'assistant' | 'user' | 'system';
+  content: string;
+  timestamp: string | number;
+  offsetSeconds?: number;
+  latencyMs?: number;
+  intent?: string;
+}
+
+export interface ISessionCompanionEvent {
+  id?: string;
+  type: 'formula' | 'code' | 'concept' | 'quiz' | 'text' | 'bullet';
+  content: string;
+  language?: string;
+  timestamp: string | number;
+  offsetSeconds?: number;
+  turnIndex?: number;
+}
+
+export interface ISessionMetrics {
+  userTurns?: number;
+  assistantTurns?: number;
+  averageTurnLatencyMs?: number;
+}
+
 export interface ISession {
   _id?: string;
   userId: string;
-  mentorId: string;
+  mentorId: string | IMentor;
+  status?: 'in-progress' | 'completed' | 'abandoned';
   durationSeconds: number;
   summary?: string;
-  transcript?: Array<{ role: 'assistant' | 'user'; content: string; timestamp: string }>;
+  transcript?: ISessionTurn[];
+  companionEvents?: ISessionCompanionEvent[];
   keyTakeaways?: string[];
+  metrics?: ISessionMetrics;
+  audioRecordingUrl?: string;
+  audioDurationSeconds?: number;
+  audioGridFSId?: string;
+  startedAt?: string | Date;
+  endedAt?: string | Date;
   createdAt?: string | Date;
+  updatedAt?: string | Date;
 }
 
 export interface IFlashcard {

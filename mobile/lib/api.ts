@@ -37,3 +37,25 @@ export async function recordSession(sessionData: Partial<ISession>): Promise<ISe
     return null;
   }
 }
+
+export async function updateSession(
+  sessionId: string,
+  sessionData: Partial<ISession> & { finalize?: boolean }
+): Promise<ISession | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/sessions/${sessionId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(sessionData),
+    });
+    const data: ApiResponse<ISession> = await res.json();
+    if (!data.success) {
+      throw new Error(data.error || 'Failed to update session');
+    }
+    return data.data!;
+  } catch (error) {
+    console.error('Error updating session:', error);
+    return null;
+  }
+}
+

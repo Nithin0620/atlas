@@ -10,8 +10,8 @@
 | :--- | :--- | :--- | :--- |
 | **1** | **End-to-End Testing** | Playwright WebRTC mocking, Vitest/Jest SM-2, API & Middleware coverage | ⏳ Planned |
 | **2** | **Flashcard Generation** | Automatic takeaway extraction, KaTeX math cards, Anki SM-2 queue | ⏳ Planned |
-| **3** | **Voice & Call Msg Persisting** | Real-time transcript logs, timestamps, turn latency, MongoDB sync | ⏳ Planned |
-| **4** | **Mentor Calls & Own Voice Playback** | Dual-track stereo recording (AI + User Mic), waveform scrubber | ⏳ Planned |
+| **3** | **Voice & Call Msg Persisting** | Real-time transcript logs, timestamps, turn latency, MongoDB sync | ✅ Completed |
+| **4** | **Mentor Calls & Own Voice Playback** | Dual-track stereo recording (AI + User Mic), waveform scrubber | ✅ Completed |
 | **5** | **Test & Quiz Generation** | Dynamic 3-5 question adaptive multiple choice quiz post-call | ⏳ Planned |
 | **6** | **UI / UX Overhaul** | Glassmorphism, 3D flip cards, KaTeX formula feeds, visual sound orbs | ⏳ Planned |
 | **7** | **Public & Private Mentor Visibility** | Privacy toggle, Community Mentor Marketplace, 1-Click Forking | ⏳ Planned |

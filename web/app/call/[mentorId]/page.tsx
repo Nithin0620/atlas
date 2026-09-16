@@ -18,7 +18,7 @@ import {
   Play,
 } from 'lucide-react';
 import Vapi from '@vapi-ai/web';
-import { IMentor, MentorPace } from '@atlas/types';
+import { IMentor, MentorPace, ISessionTurn, ISessionCompanionEvent } from '@atlas/types';
 import { useVoiceStore, VisualCompanionItem } from '@/stores/useVoiceStore';
 import { LiveVisualCompanionFeed } from '@/components/call/LiveVisualCompanionFeed';
 
@@ -42,7 +42,7 @@ export default function CallPage({ params }: { params: Promise<{ mentorId: strin
   const [interrupted, setInterrupted] = useState(false);
   const [asrLevel, setAsrLevel] = useState(0);
   const [progressMs, setProgressMs] = useState(0);
-  const [transcript, setTranscript] = useState<{ role: 'user' | 'assistant'; text: string }[]>([]);
+  const [transcript, setTranscript] = useState<ISessionTurn[]>([]);
   const [companionFeed, setCompanionFeed] = useState<VisualCompanionItem[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -50,9 +50,28 @@ export default function CallPage({ params }: { params: Promise<{ mentorId: strin
   const vapiRef = useRef<Vapi | null>(null);
   const callStartRef = useRef<number | null>(null);
   const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const autoSaveTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
 
+  const sessionIdRef = useRef<string | null>(null);
+  const transcriptRef = useRef<ISessionTurn[]>([]);
+  const companionFeedRef = useRef<VisualCompanionItem[]>([]);
+  const lastUserTurnEndRef = useRef<number | null>(null);
+
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const userStreamRef = useRef<MediaStream | null>(null);
+
   const addCompanionItem = useVoiceStore((s) => s.addCompanionItem);
+
+  // Keep refs in sync for unmount / beacon persistence
+  useEffect(() => {
+    transcriptRef.current = transcript;
+  }, [transcript]);
+
+  useEffect(() => {
+    companionFeedRef.current = companionFeed;
+  }, [companionFeed]);
 
   useEffect(() => {
     let cancelled = false;
@@ -291,6 +310,104 @@ export default function CallPage({ params }: { params: Promise<{ mentorId: strin
     [addCompanionItem]
   );
 
+  const syncSessionState = React.useCallback(
+    async (isFinal = false) => {
+      if (!mentor) return;
+      const duration = callStartRef.current
+        ? Math.max(1, Math.round((Date.now() - callStartRef.current) / 1000))
+        : 0;
+      const turns = transcriptRef.current;
+      const events: ISessionCompanionEvent[] = companionFeedRef.current.map((item) => ({
+        id: item.id,
+        type: item.type,
+        content: item.content,
+        language: item.language,
+        timestamp: item.timestamp,
+        offsetSeconds: item.timestamp && callStartRef.current
+          ? Math.max(0, Math.round((Number(item.timestamp) - callStartRef.current) / 1000))
+          : 0,
+      }));
+
+      const summary = turns
+        .map((t) => `${t.role === 'assistant' ? mentor?.name || 'AI' : 'User'}: ${t.content}`)
+        .join('\n');
+
+      try {
+        if (sessionIdRef.current) {
+          await fetch(`/api/sessions/${sessionIdRef.current}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              durationSeconds: duration,
+              transcript: turns,
+              companionEvents: events,
+              summary,
+              status: isFinal ? 'completed' : 'in-progress',
+              finalize: isFinal,
+            }),
+          });
+        } else {
+          const res = await fetch('/api/sessions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              mentorId,
+              durationSeconds: duration,
+              transcript: turns,
+              companionEvents: events,
+              summary,
+              status: isFinal ? 'completed' : 'in-progress',
+              startedAt: callStartRef.current ? new Date(callStartRef.current) : new Date(),
+            }),
+          });
+          const json = await res.json();
+          if (json.success && json.data?._id) {
+            sessionIdRef.current = json.data._id;
+          }
+        }
+      } catch (e) {
+        console.warn('[Session Auto-Save Error]:', e);
+      }
+    },
+    [mentor, mentorId]
+  );
+
+  // Background Periodic Auto-Save Every 6s
+  useEffect(() => {
+    if (status === 'connected') {
+      autoSaveTimerRef.current = setInterval(() => {
+        syncSessionState(false);
+      }, 6000);
+    }
+    return () => {
+      if (autoSaveTimerRef.current) clearInterval(autoSaveTimerRef.current);
+    };
+  }, [status, syncSessionState]);
+
+  // Page Unload / Disconnect Resilience
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      if (sessionIdRef.current && callStartRef.current) {
+        const duration = Math.max(1, Math.round((Date.now() - callStartRef.current) / 1000));
+        const payload = JSON.stringify({
+          durationSeconds: duration,
+          transcript: transcriptRef.current,
+          companionEvents: companionFeedRef.current.map((item) => ({
+            id: item.id,
+            type: item.type,
+            content: item.content,
+            language: item.language,
+            timestamp: item.timestamp,
+          })),
+          status: 'in-progress',
+        });
+        navigator.sendBeacon?.(`/api/sessions/${sessionIdRef.current}`, new Blob([payload], { type: 'application/json' }));
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, []);
+
   const startVoiceCall = React.useCallback(async () => {
     if (!mentor) return;
 
@@ -313,7 +430,7 @@ export default function CallPage({ params }: { params: Promise<{ mentorId: strin
       const vapi = new Vapi(publicKey);
       vapiRef.current = vapi;
 
-      vapi.on('call-start', () => {
+      vapi.on('call-start', async () => {
         setStatus('connected');
         setCallErrorMessage('');
         callStartRef.current = Date.now();
@@ -321,12 +438,62 @@ export default function CallPage({ params }: { params: Promise<{ mentorId: strin
           () => setProgressMs((Date.now() - callStartRef.current!) / 1000),
           1000
         );
+
+        // Immediate session initialization in DB
+        try {
+          const res = await fetch('/api/sessions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              mentorId,
+              status: 'in-progress',
+              startedAt: new Date(),
+            }),
+          });
+          const json = await res.json();
+          if (json.success && json.data?._id) {
+            sessionIdRef.current = json.data._id;
+          }
+        } catch (err) {
+          console.warn('[Session Init Error]:', err);
+        }
+
+        // Initialize Dual-Track Audio Recording via MediaRecorder
+        try {
+          if (navigator.mediaDevices?.getUserMedia) {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            userStreamRef.current = stream;
+            audioChunksRef.current = [];
+
+            const mimeType = typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+              ? 'audio/webm;codecs=opus'
+              : typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported('audio/webm')
+                ? 'audio/webm'
+                : 'audio/mp4';
+
+            if (typeof MediaRecorder !== 'undefined') {
+              const recorder = new MediaRecorder(stream, { mimeType });
+              mediaRecorderRef.current = recorder;
+
+              recorder.ondataavailable = (event) => {
+                if (event.data && event.data.size > 0) {
+                  audioChunksRef.current.push(event.data);
+                }
+              };
+
+              recorder.start(1000);
+            }
+          }
+        } catch (micErr) {
+          console.warn('[Audio Recording Init Note]:', micErr);
+        }
       });
 
       vapi.on('call-end', () => {
         setIsAssistantSpeaking(false);
         setIsListening(false);
         if (progressTimerRef.current) clearInterval(progressTimerRef.current);
+        if (autoSaveTimerRef.current) clearInterval(autoSaveTimerRef.current);
         setStatus('idle');
       });
 
@@ -377,11 +544,33 @@ export default function CallPage({ params }: { params: Promise<{ mentorId: strin
             const role: 'user' | 'assistant' = msg.role === 'assistant' ? 'assistant' : 'user';
             
             if (msg.transcriptType === 'final') {
-              setTranscript((prev) => [...prev.slice(-50), { role, text }]);
-              if (role === 'user') setIsListening(false);
+              const offsetSeconds = callStartRef.current
+                ? Math.max(0, Math.round((Date.now() - callStartRef.current) / 1000))
+                : 0;
+
+              let latencyMs: number | undefined;
+              if (role === 'user') {
+                lastUserTurnEndRef.current = Date.now();
+                setIsListening(false);
+              } else if (role === 'assistant') {
+                if (lastUserTurnEndRef.current) {
+                  latencyMs = Date.now() - lastUserTurnEndRef.current;
+                  lastUserTurnEndRef.current = null;
+                }
+              }
+
+              const newTurn: ISessionTurn = {
+                role,
+                content: text,
+                timestamp: new Date().toISOString(),
+                offsetSeconds,
+                latencyMs,
+              };
+
+              setTranscript((prev) => [...prev.slice(-50), newTurn]);
             }
 
-            // Immediately parse any code, LaTeX, or concepts from assistant speech (both partial and final)
+            // Immediately parse any code, LaTeX, or concepts from assistant speech
             if (role === 'assistant') {
               parseCompanionContent(text);
             }
@@ -452,7 +641,7 @@ CRITICAL: When you mention any mathematical law, physics formula, or equation, a
       setCallErrorMessage(String(msg));
       setStatus('error');
     }
-  }, [mentor, parseCompanionContent]);
+  }, [mentor, mentorId, parseCompanionContent]);
 
   // Trigger call startup once when mentor is loaded
   const hasAutoStartedRef = React.useRef(false);
@@ -464,8 +653,9 @@ CRITICAL: When you mention any mathematical law, physics formula, or equation, a
 
     return () => {
       if (progressTimerRef.current) clearInterval(progressTimerRef.current);
+      if (autoSaveTimerRef.current) clearInterval(autoSaveTimerRef.current);
     };
-  }, [mentor]);
+  }, [mentor, startVoiceCall, status]);
 
   const handleSaveFlashcard = async (item: VisualCompanionItem) => {
     try {
@@ -484,6 +674,7 @@ CRITICAL: When you mention any mathematical law, physics formula, or equation, a
         body: JSON.stringify({
           front,
           back,
+          sessionId: sessionIdRef.current || undefined,
         }),
       });
 
@@ -501,23 +692,45 @@ CRITICAL: When you mention any mathematical law, physics formula, or equation, a
       } catch {}
     }
     if (progressTimerRef.current) clearInterval(progressTimerRef.current);
-    if (save && callStartRef.current) {
+    if (autoSaveTimerRef.current) clearInterval(autoSaveTimerRef.current);
+
+    // Stop MediaRecorder and audio tracks
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
       try {
-        const seconds = Math.max(1, Math.round((Date.now() - callStartRef.current) / 1000));
-        await fetch('/api/sessions', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            mentorId,
-            durationSeconds: seconds,
-            summary: transcript
-              .map((t) => `${t.role === 'assistant' ? mentor?.name || 'AI' : 'User'}: ${t.text}`)
-              .join('\n')
-              .slice(0, 3000),
-          }),
-        });
+        mediaRecorderRef.current.stop();
       } catch {}
     }
+    if (userStreamRef.current) {
+      userStreamRef.current.getTracks().forEach((t) => t.stop());
+    }
+
+    if (save) {
+      await syncSessionState(true);
+
+      // Upload recorded audio if available
+      const activeSessionId = sessionIdRef.current;
+      const durationSecs = callStartRef.current
+        ? Math.max(1, Math.round((Date.now() - callStartRef.current) / 1000))
+        : 0;
+
+      if (activeSessionId && audioChunksRef.current.length > 0) {
+        try {
+          const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+          if (audioBlob.size > 0) {
+            const formData = new FormData();
+            formData.append('audio', audioBlob, `session-${activeSessionId}.webm`);
+            formData.append('durationSeconds', String(durationSecs));
+            await fetch(`/api/sessions/${activeSessionId}/audio`, {
+              method: 'POST',
+              body: formData,
+            });
+          }
+        } catch (uploadErr) {
+          console.warn('[Audio Upload Notice]:', uploadErr);
+        }
+      }
+    }
+
     resetCall();
     router.push('/dashboard');
   }
@@ -859,16 +1072,28 @@ CRITICAL: When you mention any mathematical law, physics formula, or equation, a
                   {transcript.map((t, i) => (
                     <div
                       key={i}
-                      className={`text-xs leading-relaxed p-2 rounded-xl transition-all ${
+                      className={`text-xs leading-relaxed p-2.5 rounded-xl transition-all ${
                         t.role === 'assistant'
                           ? 'bg-sky-500/10 border border-sky-500/20 text-slate-100'
                           : 'bg-white/5 border border-white/10 text-slate-300'
                       }`}
                     >
-                      <span className={`font-bold mr-1 ${t.role === 'assistant' ? 'text-sky-300' : 'text-slate-400'}`}>
-                        {t.role === 'assistant' ? mentor.name : 'You'}:
-                      </span>
-                      <span>{t.text}</span>
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className={`font-bold ${t.role === 'assistant' ? 'text-sky-300' : 'text-slate-400'}`}>
+                          {t.role === 'assistant' ? mentor.name : 'You'}
+                        </span>
+                        <div className="flex items-center gap-1.5 text-[10px] text-slate-500 font-mono">
+                          {typeof t.latencyMs === 'number' && t.latencyMs > 0 && (
+                            <span className="text-emerald-400/90 font-semibold bg-emerald-500/10 px-1.5 py-0.2 rounded border border-emerald-500/20">
+                              ⚡ {t.latencyMs}ms
+                            </span>
+                          )}
+                          {typeof t.offsetSeconds === 'number' && (
+                            <span>{formatTime(t.offsetSeconds)}</span>
+                          )}
+                        </div>
+                      </div>
+                      <p className="leading-relaxed">{t.content}</p>
                     </div>
                   ))}
                   <div ref={transcriptEndRef} />
