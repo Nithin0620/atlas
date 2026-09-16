@@ -26,7 +26,7 @@ interface MentorLauncherProps {
   onMentorUpdated?: (mentor: IMentor) => void;
 }
 
-type ViewMode = 'all' | 'trending' | 'marketplace' | 'studio';
+type ViewMode = 'all' | 'thinkers' | 'trending' | 'marketplace' | 'studio';
 
 export function MentorLauncher({
   mentors,
@@ -52,7 +52,12 @@ export function MentorLauncher({
     return mentors
       .filter((m) => {
         // View Mode Filter
-        if (viewMode === 'marketplace') {
+        if (viewMode === 'thinkers') {
+          const isThinker =
+            m.creatorName === 'Atlas Great Thinkers' ||
+            ['Socrates of Athens', 'Richard Feynman', 'Albert Einstein', 'Mahatma Gandhi', 'Alan Turing', 'Ada Lovelace'].includes(m.name);
+          if (!isThinker) return false;
+        } else if (viewMode === 'marketplace') {
           if (m.isPublic === false) return false;
         } else if (viewMode === 'studio') {
           if (currentUserId && m.creatorId && m.creatorId !== currentUserId) return false;
@@ -185,6 +190,15 @@ export function MentorLauncher({
           }`}
         >
           All Mentors
+        </button>
+
+        <button
+          onClick={() => setViewMode('thinkers')}
+          className={`px-3.5 py-1.5 rounded-xl font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap ${
+            viewMode === 'thinkers' ? 'bg-sky-500 text-white shadow-sm font-bold' : 'text-slate-600 hover:text-black'
+          }`}
+        >
+          <span>🏛️ Great Thinkers</span>
         </button>
 
         <button

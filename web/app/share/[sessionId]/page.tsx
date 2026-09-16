@@ -20,10 +20,12 @@ import {
   Code2,
   BookOpen,
   Volume2,
+  Download,
 } from 'lucide-react';
 import katex from 'katex';
 import { ISession, IMentor } from '@atlas/types';
 import { AudioWaveformPlayer } from '@/components/audio/AudioWaveformPlayer';
+import { SessionExportModal } from '@/components/export/SessionExportModal';
 
 export default function ShareSessionPage({ params }: { params: Promise<{ sessionId: string }> }) {
   const { sessionId } = use(params);
@@ -33,6 +35,7 @@ export default function ShareSessionPage({ params }: { params: Promise<{ session
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
   const [seekSecond, setSeekSecond] = useState<number | null>(null);
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
   useEffect(() => {
     async function loadSession() {
@@ -179,8 +182,17 @@ export default function ShareSessionPage({ params }: { params: Promise<{ session
               </div>
             </div>
 
-            {/* Social Share Buttons */}
+            {/* Social Share & Export Buttons */}
             <div className="flex items-center gap-2">
+              <button
+                onClick={() => setIsExportModalOpen(true)}
+                className="p-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 hover:text-white border border-sky-400/30 text-xs font-semibold inline-flex items-center gap-1.5 transition-all shadow-sm"
+                title="Export audio or animated video"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export Suite</span>
+              </button>
+
               <button
                 onClick={copyToClipboard}
                 className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white border border-white/15 text-xs font-semibold inline-flex items-center gap-1.5 transition-all"
@@ -399,6 +411,13 @@ export default function ShareSessionPage({ params }: { params: Promise<{ session
             <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
+
+        {/* Export Suite Modal */}
+        <SessionExportModal
+          session={session}
+          isOpen={isExportModalOpen}
+          onClose={() => setIsExportModalOpen(false)}
+        />
       </main>
     </div>
   );

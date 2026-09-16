@@ -80,6 +80,7 @@ export default function DashboardPage() {
 
       {/* Top Header */}
       <DashboardHeader
+        userId={userData?._id}
         userName={userData?.name || 'Learner'}
         userEmail={userData?.email || ''}
         learningStreak={stats.learningStreak || 1}

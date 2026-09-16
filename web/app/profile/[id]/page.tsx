@@ -16,19 +16,30 @@ import {
   Gauge,
   Layers,
   CheckCircle2,
+  Award,
+  BookOpen,
+  Lock,
+  Globe,
 } from 'lucide-react';
-import { IMentor } from '@atlas/types';
+import { IMentor, IUserBadge } from '@atlas/types';
+import { ActivityHeatmap } from '@/components/profile/ActivityHeatmap';
 
 interface ProfileData {
   user: {
     _id: string;
     name: string;
+    handle?: string;
+    bio?: string;
     avatarUrl?: string;
+    isProfilePublic?: boolean;
     learningStreak?: number;
     totalCallMinutes?: number;
+    subjectsMastered?: string[];
+    badges?: IUserBadge[];
     createdAt?: string;
   };
   publicMentors: IMentor[];
+  activityHeatmap?: { date: string; count: number; minutes: number }[];
 }
 
 export default function PublicProfilePage({ params }: { params: Promise<{ id: string }> }) {
@@ -95,8 +106,9 @@ export default function PublicProfilePage({ params }: { params: Promise<{ id: st
 
   if (error || !profile) {
     return (
-      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center gap-4 text-white px-6">
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center gap-4 text-white px-6 text-center">
         <p className="text-lg font-bold text-rose-300">{error || 'Profile not found'}</p>
+        <p className="text-xs text-slate-500 max-w-sm">This scholar profile may be private or does not exist.</p>
         <Link
           href="/dashboard"
           className="px-5 py-2.5 rounded-full bg-white text-black text-xs font-semibold"
@@ -107,7 +119,7 @@ export default function PublicProfilePage({ params }: { params: Promise<{ id: st
     );
   }
 
-  const { user, publicMentors } = profile;
+  const { user, publicMentors, activityHeatmap } = profile;
 
   return (
     <div className="min-h-screen bg-slate-950 text-white selection:bg-white selection:text-black">
@@ -129,7 +141,19 @@ export default function PublicProfilePage({ params }: { params: Promise<{ id: st
           <span>Back to Dashboard</span>
         </Link>
 
-        <span className="text-xs font-mono text-slate-400">PUBLIC SCHOLAR PROFILE</span>
+        <div className="flex items-center gap-2 text-xs font-mono text-slate-400">
+          {user.isProfilePublic ? (
+            <span className="flex items-center gap-1 text-emerald-400">
+              <Globe className="w-3.5 h-3.5" />
+              <span>PUBLIC PROFILE</span>
+            </span>
+          ) : (
+            <span className="flex items-center gap-1 text-amber-400">
+              <Lock className="w-3.5 h-3.5" />
+              <span>PRIVATE</span>
+            </span>
+          )}
+        </div>
       </header>
 
       <main className="max-w-6xl mx-auto px-6 sm:px-10 py-10 space-y-10">
@@ -142,13 +166,38 @@ export default function PublicProfilePage({ params }: { params: Promise<{ id: st
             <div>
               <div className="flex items-center gap-2.5">
                 <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">{user.name}</h1>
+                {user.handle && (
+                  <span className="text-sm font-mono text-sky-400">@{user.handle}</span>
+                )}
                 <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/30">
-                  Creator
+                  Scholar
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mt-1">
-                Atlas Scholar · Member since {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : '2026'}
-              </p>
+              {user.bio ? (
+                <p className="text-xs text-slate-300 mt-1 max-w-md leading-relaxed">{user.bio}</p>
+              ) : (
+                <p className="text-xs text-slate-400 mt-1">
+                  Atlas Scholar · Member since {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : '2026'}
+                </p>
+              )}
+
+              {/* Subjects Mastered Chips */}
+              {user.subjectsMastered && user.subjectsMastered.length > 0 && (
+                <div className="flex items-center gap-1.5 flex-wrap mt-3">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 mr-1 flex items-center gap-1">
+                    <BookOpen className="w-3 h-3 text-sky-400" />
+                    <span>Mastered:</span>
+                  </span>
+                  {user.subjectsMastered.map((sub, idx) => (
+                    <span
+                      key={idx}
+                      className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-sky-500/10 text-sky-300 border border-sky-400/20"
+                    >
+                      {sub}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
@@ -185,6 +234,49 @@ export default function PublicProfilePage({ params }: { params: Promise<{ id: st
             </div>
           </div>
         </div>
+
+        {/* Activity Heatmap Section */}
+        <ActivityHeatmap activityData={activityHeatmap} />
+
+        {/* Achievement Badges Section */}
+        {user.badges && user.badges.length > 0 && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div>
+                <h2 className="text-lg font-bold flex items-center gap-2">
+                  <Award className="w-5 h-5 text-amber-400" />
+                  <span>Scholar Achievement Badges</span>
+                  <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold border border-amber-500/30">
+                    {user.badges.length} Unlocked
+                  </span>
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Milestones and mastery badges earned through active conversational voice learning.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+              {user.badges.map((badge) => (
+                <div
+                  key={badge.id}
+                  className="p-4 rounded-3xl bg-white/5 border border-white/10 flex items-start gap-3.5 hover:border-amber-400/40 transition-all shadow-lg"
+                >
+                  <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-400/30 flex items-center justify-center text-2xl shadow-sm shrink-0">
+                    {badge.icon || '🏅'}
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-white">{badge.name}</h3>
+                    <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">{badge.description}</p>
+                    <span className="text-[10px] font-mono text-amber-400/80 mt-1.5 block">
+                      Unlocked on {badge.unlockedAt ? new Date(badge.unlockedAt).toLocaleDateString() : 'Recent'}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Public Mentors Section */}
         <div className="space-y-6">

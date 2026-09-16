@@ -14,7 +14,20 @@ export async function GET(_req: NextRequest, { params }: Params) {
   try {
     await connectToDatabase();
     const { id } = await params;
-    const mentor = await Mentor.findById(id);
+    let mentor: any = null;
+
+    if (id.match(/^[0-9a-fA-F]{24}$/)) {
+      mentor = await Mentor.findById(id);
+    }
+
+    if (!mentor) {
+      mentor = await Mentor.findOne({
+        $or: [
+          { name: { $regex: new RegExp(`^${decodeURIComponent(id)}$`, 'i') } },
+          { tags: id.toLowerCase() },
+        ],
+      });
+    }
 
     if (!mentor) {
       return NextResponse.json<ApiResponse>(

@@ -1,10 +1,23 @@
+export interface IUserBadge {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  unlockedAt: string | Date;
+}
+
 export interface IUser {
   _id?: string;
   name: string;
   email: string;
+  handle?: string;
+  bio?: string;
   avatarUrl?: string;
+  isProfilePublic?: boolean;
   learningStreak?: number;
   totalCallMinutes?: number;
+  subjectsMastered?: string[];
+  badges?: IUserBadge[];
   createdAt?: string | Date;
 }
 

@@ -15,10 +15,10 @@
 | **5** | **Test & Quiz Generation** | Dynamic 3-5 question adaptive multiple choice quiz post-call | ⏳ Planned |
 | **6** | **UI / UX Overhaul** | Glassmorphism, 3D flip cards, KaTeX formula feeds, visual sound orbs | ⏳ Planned |
 | **7** | **Public & Private Mentor Visibility** | Privacy toggle, Community Mentor Marketplace, 1-Click Forking | ✅ Completed |
-| **8** | **Sharing Mentor Call Functionality** | Public share URLs (`/share/[id]`), dynamic OG Twitter/LinkedIn cards | ⏳ Planned |
-| **9** | **Export Audio & Video Functionality** | MP3 podcast download + MP4 animated video with KaTeX overlay | ⏳ Planned |
-| **10** | **Public & Private User Profiles** | `@handle` profiles, GitHub-style learning heatmaps, badges, streaks | ⏳ Planned |
-| **11** | **Historical & Great Thinker Personas** | Gandhi, Feynman, Socrates, Einstein, Turing, Ada Lovelace | ⏳ Planned |
+| **8** | **Sharing Mentor Call Functionality** | Public share URLs (`/share/[id]`), dynamic OG Twitter/LinkedIn cards | ✅ Completed |
+| **9** | **Export Audio & Video Functionality** | MP3 podcast download + MP4 animated video with KaTeX overlay | ✅ Completed |
+| **10** | **Public & Private User Profiles** | `@handle` profiles, GitHub-style learning heatmaps, badges, streaks | ✅ Completed |
+| **11** | **Historical & Great Thinker Personas** | Gandhi, Feynman, Socrates, Einstein, Turing, Ada Lovelace | ✅ Completed |
 | **📱** | **Mobile-First Responsive UI (All Features)** | PWA, touch gestures, swipeable tabs, Lock-Screen Walk Mode | ⏳ Planned |
 
 ---
@@ -97,28 +97,28 @@
 
 ---
 
-### 9. 🎬 Export Suite: Audio (MP3) & Video (MP4 + KaTeX Overlay)
+### 9. 🎬 Export Suite: Audio (MP3) & Video (MP4 + KaTeX Overlay) ✅ Completed
 * **Audio Exporter:**
-  * Download combined stereo `.mp3` with embedded metadata and chapter timestamps.
+  * Download combined stereo audio with embedded metadata and chapter timestamps.
 * **Video Exporter:**
-  * Generates animated MP4 video with:
+  * Generates animated MP4/WebM video with:
     * Synchronized subtitle captions.
     * Live waveform visualizations.
     * KaTeX LaTeX formula callouts popping up on the right-hand split screen.
 
 ---
 
-### 10. 👤 Public & Private User Profiles & Streaks
+### 10. 👤 Public & Private User Profiles & Streaks ✅ Completed
 * **Profile System:**
   * Public `@handle` pages with bio, subjects mastered, total voice call hours, and public mentors.
   * Privacy toggle to keep stats anonymous if preferred.
 * **Gamification & Heatmaps:**
   * GitHub-style daily learning activity heatmap.
-  * Achievement badges (*"Socratic Pioneer"*, *"Relativity Scholar"*, *"30-Day Streak"*).
+  * Achievement badges (*"Socratic Pioneer"*, *"Relativity Scholar"*, *"Curator of Knowledge"*).
 
 ---
 
-### 11. 🏛️ Historical & Great Thinker Personas
+### 11. 🏛️ Historical & Great Thinker Personas ✅ Completed
 * **Pre-Engineered Voice & Character Presets:**
   * **Mahatma Gandhi:** Non-violence (Ahimsa), Truth (Satya), and moral philosophy.
   * **Richard Feynman:** First-principles physics intuition and visual analogies.

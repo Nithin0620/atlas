@@ -13,10 +13,12 @@ import {
   Sigma,
   BookOpen,
   Activity,
+  Download,
 } from 'lucide-react';
 import katex from 'katex';
 import { ISession, ISessionCompanionEvent } from '@atlas/types';
 import { AudioWaveformPlayer } from '@/components/audio/AudioWaveformPlayer';
+import { SessionExportModal } from '@/components/export/SessionExportModal';
 
 interface RecentSessionsListProps {
   sessions: ISession[];
@@ -25,6 +27,7 @@ interface RecentSessionsListProps {
 export function RecentSessionsList({ sessions }: RecentSessionsListProps) {
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
   const [seekMap, setSeekMap] = useState<Record<string, number | null>>({});
+  const [exportModalSession, setExportModalSession] = useState<ISession | null>(null);
 
   const formatDuration = useMemo(() => (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -129,19 +132,33 @@ export function RecentSessionsList({ sessions }: RecentSessionsListProps) {
                     ) : null}
 
                     {session._id && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const url = `${window.location.origin}/share/${session._id}`;
-                          navigator.clipboard.writeText(url);
-                          alert('🔗 Shareable link copied to clipboard!');
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-medium text-black bg-neutral-100 hover:bg-neutral-200 border border-neutral-200 transition-colors shadow-sm"
-                        title="Copy Public Share Link"
-                      >
-                        <Sparkles className="w-3 h-3" />
-                        <span>Share Call</span>
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setExportModalSession(session);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-medium text-black bg-neutral-100 hover:bg-neutral-200 border border-neutral-200 transition-colors shadow-sm"
+                          title="Export Audio & Video"
+                        >
+                          <Download className="w-3 h-3" />
+                          <span>Export</span>
+                        </button>
+
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const url = `${window.location.origin}/share/${session._id}`;
+                            navigator.clipboard.writeText(url);
+                            alert('🔗 Shareable link copied to clipboard!');
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-medium text-black bg-neutral-100 hover:bg-neutral-200 border border-neutral-200 transition-colors shadow-sm"
+                          title="Copy Public Share Link"
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          <span>Share Call</span>
+                        </button>
+                      </div>
                     )}
 
                     <span className="inline-flex items-center gap-1 bg-neutral-100 px-2.5 py-1 rounded-full font-medium text-slate-700">
@@ -304,6 +321,15 @@ export function RecentSessionsList({ sessions }: RecentSessionsListProps) {
             Start a voice tutoring call with any AI Mentor above. Your transcripts, summaries, and key concepts will automatically appear here.
           </p>
         </div>
+      )}
+
+      {/* Export Modal Dialog */}
+      {exportModalSession && (
+        <SessionExportModal
+          session={exportModalSession}
+          isOpen={!!exportModalSession}
+          onClose={() => setExportModalSession(null)}
+        />
       )}
     </div>
   );

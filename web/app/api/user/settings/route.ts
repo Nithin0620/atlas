@@ -30,8 +30,14 @@ export async function GET(req: NextRequest) {
         id: user._id,
         name: user.name,
         email: user.email,
+        handle: user.handle,
+        bio: user.bio,
+        avatarUrl: user.avatarUrl,
+        isProfilePublic: user.isProfilePublic !== false,
         learningStreak: user.learningStreak || 1,
         totalCallMinutes: user.totalCallMinutes || 0,
+        subjectsMastered: user.subjectsMastered || [],
+        badges: user.badges || [],
       },
     });
   } catch (error: any) {
@@ -56,20 +62,24 @@ export async function PUT(req: NextRequest) {
     await connectToDatabase();
     const body = await req.json();
 
+    const updateFields: any = {};
+    if (typeof body.name === 'string') updateFields.name = body.name.trim();
+    if (typeof body.handle === 'string') updateFields.handle = body.handle.trim().toLowerCase().replace(/^@/, '');
+    if (typeof body.bio === 'string') updateFields.bio = body.bio.trim();
+    if (typeof body.isProfilePublic === 'boolean') updateFields.isProfilePublic = body.isProfilePublic;
+    if (Array.isArray(body.subjectsMastered)) updateFields.subjectsMastered = body.subjectsMastered;
+    if (body.avatarUrl) updateFields.avatarUrl = body.avatarUrl;
+
     const updatedUser = await User.findByIdAndUpdate(
       authUser.userId,
-      {
-        $set: {
-          name: body.name,
-        },
-      },
+      { $set: updateFields },
       { new: true }
     ).select('-passwordHash');
 
     return NextResponse.json<ApiResponse>({
       success: true,
       data: updatedUser,
-      message: 'Settings updated successfully.',
+      message: 'Profile settings updated successfully.',
     });
   } catch (error: any) {
     return NextResponse.json<ApiResponse>(

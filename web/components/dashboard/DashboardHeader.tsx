@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { LogOut, Flame, Plus, Sparkles, User as UserIcon } from 'lucide-react';
 
 interface DashboardHeaderProps {
+  userId?: string;
   userName: string;
   userEmail: string;
   learningStreak: number;
@@ -13,6 +14,7 @@ interface DashboardHeaderProps {
 }
 
 function DashboardHeader({
+  userId,
   userName,
   userEmail,
   learningStreak,
@@ -65,14 +67,18 @@ function DashboardHeader({
           </div>
 
           {/* User Profile Pill */}
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full glass bg-white/50 backdrop-blur border border-white/50 shadow-sm">
+          <Link
+            href={userId ? `/profile/${userId}` : '/dashboard'}
+            title="View Your Public Scholar Profile & Heatmap"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-full glass bg-white/50 backdrop-blur border border-white/50 shadow-sm hover:bg-neutral-100 hover:border-neutral-300 transition-all cursor-pointer"
+          >
             <div className="w-6 h-6 rounded-full bg-neutral-900 text-white flex items-center justify-center text-[10px] font-bold">
               {userName ? userName.charAt(0).toUpperCase() : 'U'}
             </div>
             <span className="text-xs font-semibold text-slate-800 hidden md:inline max-w-[120px] truncate">
               {userName || userEmail}
             </span>
-          </div>
+          </Link>
 
           {/* Logout Button */}
           <button
