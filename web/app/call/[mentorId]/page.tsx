@@ -411,9 +411,9 @@ export default function CallPage({ params }: { params: Promise<{ mentorId: strin
   const startVoiceCall = React.useCallback(async () => {
     if (!mentor) return;
 
-    const publicKey = process.env.NEXT_PUBLIC_VAPI_PUBLIC_KEY;
+    const publicKey = process.env.VAPI_PUBLIC_KEY;
     if (!publicKey || publicKey.startsWith('your-') || publicKey === 'demo-public-key') {
-      setCallErrorMessage('Please configure NEXT_PUBLIC_VAPI_PUBLIC_KEY in your .env.local file to enable live speech.');
+      setCallErrorMessage('Please configure VAPI_PUBLIC_KEY in your .env or .env.local file to enable live speech.');
       setStatus('error');
       return;
     }
@@ -489,12 +489,16 @@ export default function CallPage({ params }: { params: Promise<{ mentorId: strin
         }
       });
 
+      let hadError = false;
+
       vapi.on('call-end', () => {
         setIsAssistantSpeaking(false);
         setIsListening(false);
         if (progressTimerRef.current) clearInterval(progressTimerRef.current);
         if (autoSaveTimerRef.current) clearInterval(autoSaveTimerRef.current);
-        setStatus('idle');
+        if (!hadError) {
+          setStatus('idle');
+        }
       });
 
       vapi.on('speech-start', () => {
@@ -592,11 +596,20 @@ export default function CallPage({ params }: { params: Promise<{ mentorId: strin
 
       vapi.on('error', (e: any) => {
         const errorText =
+          e?.error?.errorMsg ||
+          e?.error?.msg ||
           e?.error?.message ||
+          e?.errorMsg ||
           e?.message ||
           (typeof e === 'string' ? e : 'Voice connection error or microphone access needed.');
-        console.warn('[vapi voice engine warning]:', errorText);
-        setCallErrorMessage(String(errorText));
+        console.warn('[vapi voice engine warning]:', errorText, e);
+        hadError = true;
+        const isEjection = String(errorText).toLowerCase().includes('ejection');
+        setCallErrorMessage(
+          isEjection
+            ? 'The voice session ended on the server (ejection). This usually happens on silence timeout, max duration, or a Vapi/provider key or credit limit.'
+            : String(errorText)
+        );
         setStatus('error');
       });
 
@@ -621,8 +634,12 @@ CRITICAL: When you mention any mathematical law, physics formula, or equation, a
         firstMessage: `Hi, I'm ${mentor.name}. Ready to explore ${mentor.topic}?`,
         maxDurationSeconds: 1800,
         silenceTimeoutSeconds: 120,
-        responseDelaySeconds: 0.4,
-        numWordsToInterruptAssistant: 2,
+        startSpeakingPlan: {
+          waitSeconds: 0.4,
+        },
+        stopSpeakingPlan: {
+          numWords: 2,
+        },
       };
 
       // Start with assistant ID if available, or fall back to inline config
@@ -656,6 +673,18 @@ CRITICAL: When you mention any mathematical law, physics formula, or equation, a
       if (autoSaveTimerRef.current) clearInterval(autoSaveTimerRef.current);
     };
   }, [mentor, startVoiceCall, status]);
+
+  // Ensure active Vapi call is cleaned up when leaving the page
+  useEffect(() => {
+    return () => {
+      if (vapiRef.current) {
+        try {
+          vapiRef.current.stop();
+        } catch {}
+        vapiRef.current = null;
+      }
+    };
+  }, []);
 
   const handleSaveFlashcard = async (item: VisualCompanionItem) => {
     try {

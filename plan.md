@@ -1,143 +1,86 @@
-# 🗺️ Atlas: Master Engineering & Feature Roadmap (`plan.md`)
+# 🗺️ Atlas: AI Agent Architecture & Implementation Plan (`plan.md`)
 
-> **Atlas** is an ultra-low latency, full-duplex conversational voice learning platform built with Next.js 15, Vapi / Daily WebRTC, KaTeX LaTeX math rendering, SuperMemo SM-2 spaced repetition, and MongoDB.
+> **Atlas** is evolving from a prompt-configured voice tutor into a **tool-using, memory-enabled, multi-agent voice learning platform** built on Next.js 15, TypeScript, MongoDB, KaTeX, SM-2 Spaced Repetition, and Vapi / LiveKit.
 
 ---
 
-## 📑 Roadmap Matrix: 11 Core Pillars & Mobile Support
+## 🎯 Core Agentic Pillars (4-Module Roadmap)
 
-| # | Feature Module | Core Deliverables | Status |
+| # | Agent Module | Core Capabilities | Primary Touchpoints |
 | :--- | :--- | :--- | :--- |
-| **1** | **End-to-End Testing** | Playwright WebRTC mocking, Vitest/Jest SM-2, API & Middleware coverage | ⏳ Planned |
-| **2** | **Flashcard Generation** | Automatic takeaway extraction, KaTeX math cards, Anki SM-2 queue | ⏳ Planned |
-| **3** | **Voice & Call Msg Persisting** | Real-time transcript logs, timestamps, turn latency, MongoDB sync | ✅ Completed |
-| **4** | **Mentor Calls & Own Voice Playback** | Dual-track stereo recording (AI + User Mic), waveform scrubber | ✅ Completed |
-| **5** | **Test & Quiz Generation** | Dynamic 3-5 question adaptive multiple choice quiz post-call | ⏳ Planned |
-| **6** | **UI / UX Overhaul** | Glassmorphism, 3D flip cards, KaTeX formula feeds, visual sound orbs | ⏳ Planned |
-| **7** | **Public & Private Mentor Visibility** | Privacy toggle, Community Mentor Marketplace, 1-Click Forking | ✅ Completed |
-| **8** | **Sharing Mentor Call Functionality** | Public share URLs (`/share/[id]`), dynamic OG Twitter/LinkedIn cards | ✅ Completed |
-| **9** | **Export Audio & Video Functionality** | MP3 podcast download + MP4 animated video with KaTeX overlay | ✅ Completed |
-| **10** | **Public & Private User Profiles** | `@handle` profiles, GitHub-style learning heatmaps, badges, streaks | ✅ Completed |
-| **11** | **Historical & Great Thinker Personas** | Gandhi, Feynman, Socrates, Einstein, Turing, Ada Lovelace | ✅ Completed |
-| **📱** | **Mobile-First Responsive UI (All Features)** | PWA, touch gestures, swipeable tabs, Lock-Screen Walk Mode | ⏳ Planned |
+| **1** | **Tool-Using Voice Agent** | Live function calls for diagrams, code execution, web/paper verification, and mid-call flashcards/quizzes | `web/lib/vapi.ts`, Visual Companion UI, `/api/tools/*` |
+| **2** | **Longitudinal Learner Knowledge Graph** | Cross-session episodic & semantic memory, concept mastery tracking, LLM Post-Call Analyst Agent | `web/lib/models/*`, `web/app/api/sessions/route.ts`, `compileMentorSystemPrompt` |
+| **3** | **Autonomous Walk Mode Coach** | Audio-first session planner weaving due SM-2 flashcards & weak concepts into hands-free walks, adaptive pacing | `web/lib/anki.ts`, LiveKit / Walk Mode, Session Planner Agent |
+| **4** | **Live Shadow Critic Agent** | Background real-time fact, LaTeX, and pedagogy guardrail injecting silent corrections into the companion feed | Streaming transcript pipeline, Visual Companion feed |
 
 ---
 
-## 🚀 Deep-Dive Technical Specifications
+## 1. 🛠️ Tool-Using Voice Agent (Live Whiteboard, Code Runner & Search)
 
-### 1. 🧪 End-to-End & Integration Testing Suite
-* **Playwright E2E (`/e2e`):**
-  * Automated testing of full auth, custom mentor creation, WebRTC room connection, real-time KaTeX extraction, and post-call save flow.
-  * Fake WebRTC media stream injection (`--use-fake-ui-for-media-stream`, `--use-fake-device-for-media-stream`).
-* **Unit & Algorithm Tests (Vitest / Jest):**
-  * SuperMemo SM-2 calculation engine (`web/lib/anki.ts`): interval calculation, ease factor bounds ($EF \ge 1.3$).
-  * System prompt and Vapi assistant compiler validation (`web/lib/vapi.ts`).
-  * Session debriefing and takeaway parsing (`/api/sessions`).
+Move the Visual Companion from passive markdown/regex parsing to **intentional, agent-driven function calling** during live voice sessions.
 
----
+### Agent Tools
+- **`emit_diagram` / `render_graph`**
+  - Generates Mermaid diagrams, state machines, or mathematical/physics plots directly onto the Visual Companion panel while the mentor explains them verbally.
+- **`run_code`**
+  - Allows technical mentors (e.g., Alan Turing, coding coaches) to write Python/JS/TS snippets, execute them in an isolated sandbox, and stream live `stdout`, runtime, and complexity observations to the companion feed.
+- **`verify_fact` / `fetch_paper`**
+  - Grounds explanations in real documentation, Wikipedia, or arXiv abstracts and attaches clickable source cards in the companion feed.
+- **`push_flashcard` / `pop_quiz`**
+  - Enables the mentor to decide *mid-conversation* when a learner has mastered or struggled with a concept, immediately pushing an interactive SM-2 flashcard or a 1-question check onto the screen.
 
-### 2. 📇 Intelligent Flashcard Auto-Generation
-* **Auto-Extraction Pipeline:**
-  * Post-call NLP parser parses dialogue turns on session finish.
-  * Automatically generates **Formula Cards** (rendered with KaTeX) and **Concept Cards** (definitions & mental models).
-* **SuperMemo SM-2 Integration:**
-  * Direct synchronization with the user's Spaced Repetition queue.
-  * 3D Card Flip Review Deck with 4-button grading (`Again [1]`, `Hard [2]`, `Good [3]`, `Easy [4]`).
+### Implementation Notes
+- Register tool schemas in `buildVapiAssistantPayload` (`web/lib/vapi.ts`) and handle tool-call webhooks via `/api/vapi/tools` (or LiveKit data-channel tool dispatcher).
+- Persist all tool invocations and outputs as structured `ISessionCompanionEvent` items (`packages/types/src/index.ts`).
 
 ---
 
-### 3. 💬 Voice & Call Message Persistence
-* **Turn-by-Turn Structured Logs:**
-  * Persists user and assistant messages, raw transcripts, recognized intent, and timestamps in MongoDB (`Session` collection).
-  * Stores companion events tied to the exact turn and second in the conversation.
-* **Resilience:** Auto-saves transcript fragments incrementally so dropped connections never lose conversation history.
+## 2. 🧠 Longitudinal Learner Knowledge Graph (Episodic & Semantic Memory)
+
+Replace stateless, single-call conversations with persistent cross-session learner memory.
+
+### Pre-Call Memory Retrieval
+- Before a session starts, query the learner's Knowledge Graph and recent `Session` / `Flashcard` history in MongoDB.
+- Inject a concise **Learner Context Brief** into `compileMentorSystemPrompt` (`web/lib/vapi.ts`):
+  - Concepts recently mastered vs. recurring misconceptions.
+  - Due or frequently missed SM-2 flashcards related to the mentor's `subject`/`topic`.
+  - Preferred explanation analogies and pacing signals from prior calls.
+
+### Post-Call Analyst Agent (`web/app/api/sessions/route.ts`)
+- Replace heuristic `AI:` / `Mentor:` line-splitting with an asynchronous **Post-Call Analyst Agent** that processes the full transcript + companion events to:
+  1. **Update the Knowledge Graph:** Upsert `ConceptMastery` nodes (`concept`, `subject`, `masteryScore` 0–100, `misconceptions[]`, `lastReviewedAt`, `sessionIds[]`).
+  2. **Generate Rich Flashcards:** Create KaTeX/code-formatted front/back cards synced to the user's SM-2 queue (`web/lib/anki.ts`).
+  3. **Generate Adaptive Quizzes:** Produce 3–5 post-call multiple-choice questions citing the exact audio `offsetSeconds` where the mentor explained the concept.
+  4. **Recommend Next Step:** Suggest the next optimal topic or mentor based on mastery gaps.
 
 ---
 
-### 4. 🎙️ Mentor Calls & Own Voice Recording & Playback
-* **Dual-Track Audio Capture:**
-  * **User Stream:** Captured in the browser via `MediaRecorder` API (WebM/Opus).
-  * **Mentor Stream:** Captured via WebRTC remote audio track or Vapi server-side recording API.
-  * Stored in S3 / Cloudflare R2 / Supabase Storage with signed playback URLs.
-* **Interactive Waveform Player:**
-  * Visual amplitude scrub bar with clickable timestamps. Clicking any dialogue turn immediately jumps audio playback to that specific point in time.
+## 3. 🚶 Autonomous "Walk Mode" Curriculum & Spaced-Repetition Coach
+
+Turn hands-free audio tutoring into a structured, proactive learning loop.
+
+### Session Planner Agent
+- When the user launches **Walk Mode** (e.g., 10-, 15-, or 30-minute walk):
+  1. Inspects due SM-2 flashcards (`web/lib/anki.ts`) and low-mastery nodes in the Learner Knowledge Graph.
+  2. Builds a time-boxed, audio-only **Micro-Curriculum** (warm-up recall -> core concept exploration -> verbal synthesis check).
+  3. Weaves spaced-repetition recall naturally into conversation (*"Quick 10-second recall from Tuesday before we dive in..."*).
+
+### Real-Time Adaptive Pacing
+- Tracks conversational signals (barge-in frequency, hesitation, `averageTurnLatencyMs`, explicit confusion cues).
+- Dynamically shifts mentor `pace`, `depth`, and Socratic scaffolding mid-walk without requiring manual settings changes.
+- Optimized for lock-screen / headphone controls (`navigator.mediaSession` on Web/PWA and native audio session on `mobile/`).
 
 ---
 
-### 5. 📝 Post-Call Test & Quiz Generation
-* **Adaptive Knowledge Evaluation:**
-  * Generates 3-5 multiple-choice questions based specifically on the mentor's explanations and user questions from the call.
-  * Includes detailed explanations, citing the specific timestamp where the mentor explained the concept.
-* **Progress Scoring:** Scores added to user mastery metrics and learning streak.
+## 4. 🛡️ Live "Shadow Critic" (Real-Time Fact & Pedagogy Guardrail)
 
----
+Run a lightweight, non-blocking **Critic Agent** in parallel with the primary voice model to protect accuracy and teaching quality without interrupting voice latency.
 
-### 6. 🎨 Complete UI / UX Modernization
-* **Visual Polish & Ergonomics:**
-  * Refined dark/light glassmorphic surfaces with Tailwind CSS.
-  * Fluid multi-frequency audio orb visualizer responding dynamically to assistant and user speech volume.
-  * Smooth KaTeX LaTeX math animations and copy-friendly syntax-highlighted code blocks.
+### What the Shadow Critic Monitors
+- **Factual & Mathematical Accuracy:** Cross-checks claims, equations, and code complexity statements in the streaming transcript.
+- **LaTeX & Code Integrity:** Detects malformed KaTeX (`$...$`) or broken code blocks before or as they hit the Visual Companion.
+- **Pedagogy & Monologue Guardrails:** Flags when the primary mentor lectures for too many sentences without checking in, drifts off-topic, or violates the configured `teachingStyle` (e.g., giving away answers in `socratic` mode).
 
----
-
-### 7. 🔒 Public vs. Private Mentors & Community Library
-* **Privacy Toggle:**
-  * `isPublic: boolean` switch on mentor creation and settings.
-* **Community Marketplace:**
-  * Explore curated mentors created by other learners.
-  * **1-Click Fork:** Clone any public mentor into your private studio with custom tweaks.
-
----
-
-### 8. 🔗 Sharing Mentor Call Functionality ✅ Completed
-* **Shareable Call URLs:**
-  * Public web view (`/share/[sessionId]`) allowing others to read transcripts, view visual companion cards, and listen to the call audio.
-* **Rich Social Previews (Open Graph / Twitter Cards):**
-  * Dynamic social image generation showcasing Mentor Avatar, Topic, and highlighted KaTeX formula.
-
----
-
-### 9. 🎬 Export Suite: Audio (MP3) & Video (MP4 + KaTeX Overlay) ✅ Completed
-* **Audio Exporter:**
-  * Download combined stereo audio with embedded metadata and chapter timestamps.
-* **Video Exporter:**
-  * Generates animated MP4/WebM video with:
-    * Synchronized subtitle captions.
-    * Live waveform visualizations.
-    * KaTeX LaTeX formula callouts popping up on the right-hand split screen.
-
----
-
-### 10. 👤 Public & Private User Profiles & Streaks ✅ Completed
-* **Profile System:**
-  * Public `@handle` pages with bio, subjects mastered, total voice call hours, and public mentors.
-  * Privacy toggle to keep stats anonymous if preferred.
-* **Gamification & Heatmaps:**
-  * GitHub-style daily learning activity heatmap.
-  * Achievement badges (*"Socratic Pioneer"*, *"Relativity Scholar"*, *"Curator of Knowledge"*).
-
----
-
-### 11. 🏛️ Historical & Great Thinker Personas ✅ Completed
-* **Pre-Engineered Voice & Character Presets:**
-  * **Mahatma Gandhi:** Non-violence (Ahimsa), Truth (Satya), and moral philosophy.
-  * **Richard Feynman:** First-principles physics intuition and visual analogies.
-  * **Socrates:** Dialectic questioning and philosophical scrutiny.
-  * **Albert Einstein:** Thought experiments (*Gedankenexperiment*) and relativity.
-  * **Alan Turing:** Logic, computability theory, and automata.
-  * **Ada Lovelace:** Poetical science and algorithmic elegance.
-
----
-
-### 📱 Mobile-First Responsive Design (Across All 11 Modules)
-* **Mobile Calling Stage:**
-  * Bottom-sheet swipeable views for **Orb Stage** $\leftrightarrow$ **Live Companion KaTeX Feed**.
-  * **Lock-Screen Walk Mode:** Integrated with `navigator.mediaSession` for headphone click controls (play/pause/skip) while walking with the phone in your pocket.
-* **Touch Interactions & Haptics:**
-  * Haptic vibration feedback on interruption, mic mute, and quiz answers.
-  * Swipe gestures for flashcard reviews (`Swipe Left: Hard`, `Swipe Right: Easy`).
-* **Progressive Web App (PWA):**
-  * Full offline caching for reviewing flashcards and studying past transcripts on mobile devices.
-
----
-*Roadmap finalized for Atlas.*
+### Non-Intrusive Interventions
+- **Visual Companion Patch:** Quietly pushes a subtle verification badge, corrected formula, or source note into the companion feed without breaking audio flow.
+- **Next-Turn Steering:** Injects a silent system hint for the mentor's *next* turn (e.g., *"Clarify the edge case for n = 0 and ask the user to verify"*).

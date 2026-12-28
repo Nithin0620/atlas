@@ -16,13 +16,14 @@ export interface RenderExportOptions {
   topic: string;
   transcript: ISessionTurn[];
   companionEvents: ISessionCompanionEvent[];
-  audioElement: HTMLAudioElement;
+  audioElement?: HTMLAudioElement | null;
+  fallbackDurationSeconds?: number;
   onProgress?: (p: VideoExportProgress) => void;
 }
 
 /**
  * Generates an MP4/WebM video export by animating an offscreen Canvas with:
- * - Real-time Waveform visualizer from audio
+ * - Real-time Waveform visualizer from audio (or animated fallback if silent)
  * - Live synchronized subtitle captions
  * - Dynamic split-screen KaTeX / Code Companion card callouts
  * - Mentor badge and session metrics
@@ -38,11 +39,12 @@ export async function exportSessionVideo(options: RenderExportOptions): Promise<
     topic,
     transcript,
     companionEvents,
-    audioElement,
+    audioElement = null,
+    fallbackDurationSeconds,
     onProgress,
   } = options;
 
-  onProgress?.({ status: 'initializing', progress: 5, message: 'Setting up audio analyzer & canvas pipeline...' });
+  onProgress?.({ status: 'initializing', progress: 5, message: 'Setting up canvas rendering pipeline...' });
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -50,44 +52,50 @@ export async function exportSessionVideo(options: RenderExportOptions): Promise<
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Could not get 2D rendering context');
 
-  // Setup Web Audio API to connect audio stream to visualizer & recorder
-  const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-  const audioCtx = new AudioContextClass();
-
-  // Create MediaElementSource from audioElement
-  const source = audioCtx.createMediaElementSource(audioElement);
-  const analyser = audioCtx.createAnalyser();
-  analyser.fftSize = 128;
-  const destination = audioCtx.createMediaStreamDestination();
-
-  source.connect(analyser);
-  analyser.connect(destination);
-  analyser.connect(audioCtx.destination); // For monitor playback
-
-  const bufferLength = analyser.frequencyBinCount;
-  const dataArray = new Uint8Array(bufferLength);
-
-  // Capture canvas video stream
   const canvasStream = canvas.captureStream(fps);
-  // Combine canvas video track + Web Audio destination audio track
-  const combinedStream = new MediaStream([
-    ...canvasStream.getVideoTracks(),
-    ...destination.stream.getAudioTracks(),
-  ]);
+  let audioCtx: AudioContext | null = null;
+  let analyser: AnalyserNode | null = null;
+  let dataArray: Uint8Array<ArrayBuffer> = new Uint8Array(new ArrayBuffer(64));
+  let combinedStream: MediaStream;
+
+  if (audioElement) {
+    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+    audioCtx = new AudioContextClass();
+    if (audioCtx.state === 'suspended') {
+      await audioCtx.resume();
+    }
+
+    const source = audioCtx.createMediaElementSource(audioElement);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 128;
+    const destination = audioCtx.createMediaStreamDestination();
+
+    source.connect(analyser);
+    analyser.connect(destination);
+    analyser.connect(audioCtx.destination);
+
+    dataArray = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+    combinedStream = new MediaStream([
+      ...canvasStream.getVideoTracks(),
+      ...destination.stream.getAudioTracks(),
+    ]);
+  } else {
+    combinedStream = new MediaStream([...canvasStream.getVideoTracks()]);
+  }
 
   // Determine optimal MIME type
-  let mimeType = 'video/webm;codecs=vp9,opus';
-  if (!MediaRecorder.isTypeSupported(mimeType)) {
-    mimeType = 'video/webm;codecs=vp8,opus';
-  }
-  if (!MediaRecorder.isTypeSupported(mimeType)) {
-    mimeType = 'video/webm';
-  }
+  const candidateTypes = audioElement
+    ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
+    : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+  const mimeType =
+    candidateTypes.find((t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t)) || '';
 
-  const mediaRecorder = new MediaRecorder(combinedStream, {
-    mimeType,
-    videoBitsPerSecond: 2500000, // 2.5 Mbps crisp HD
-  });
+  const recorderOptions: MediaRecorderOptions = {
+    videoBitsPerSecond: 2500000,
+    ...(mimeType ? { mimeType } : {}),
+  };
+
+  const mediaRecorder = new MediaRecorder(combinedStream, recorderOptions);
 
   const chunks: Blob[] = [];
   mediaRecorder.ondataavailable = (e) => {
@@ -96,37 +104,77 @@ export async function exportSessionVideo(options: RenderExportOptions): Promise<
     }
   };
 
-  const totalDuration = audioElement.duration || 10;
-  audioElement.currentTime = 0;
+  const rawAudioDuration = audioElement?.duration;
+  const totalDuration =
+    rawAudioDuration && Number.isFinite(rawAudioDuration) && rawAudioDuration > 0
+      ? rawAudioDuration
+      : fallbackDurationSeconds && fallbackDurationSeconds > 0
+        ? fallbackDurationSeconds
+        : Math.max(8, Math.min(30, (transcript?.length || 1) * 3));
+
+  if (audioElement) {
+    audioElement.currentTime = 0;
+  }
+
+  const closeAudioCtx = () => {
+    if (audioCtx && audioCtx.state !== 'closed') {
+      audioCtx.close().catch(() => {});
+    }
+  };
 
   return new Promise(async (resolve, reject) => {
+    let animationFrameId = 0;
+    let isStopped = false;
+
+    const finishRecording = () => {
+      if (isStopped) return;
+      isStopped = true;
+      cancelAnimationFrame(animationFrameId);
+      if (mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+      }
+    };
+
     mediaRecorder.onstop = () => {
       onProgress?.({ status: 'completed', progress: 100, message: 'Video rendered successfully!' });
-      const videoBlob = new Blob(chunks, { type: mimeType });
-      audioCtx.close();
+      const videoBlob = new Blob(chunks, { type: mimeType || 'video/webm' });
+      closeAudioCtx();
       resolve(videoBlob);
     };
 
     mediaRecorder.onerror = (err) => {
-      audioCtx.close();
+      cancelAnimationFrame(animationFrameId);
+      closeAudioCtx();
       reject(err);
     };
 
     onProgress?.({ status: 'rendering', progress: 10, message: 'Recording animated video canvas...' });
     mediaRecorder.start(500);
 
-    try {
-      await audioElement.play();
-    } catch (e) {
-      // If autoplay was blocked
-      audioElement.muted = false;
-      await audioElement.play();
+    let hasStartedAudio = false;
+    if (audioElement) {
+      try {
+        await audioElement.play();
+        hasStartedAudio = true;
+      } catch {
+        audioElement.muted = false;
+        try {
+          await audioElement.play();
+          hasStartedAudio = true;
+        } catch (playErr) {
+          finishRecording();
+          reject(playErr);
+          return;
+        }
+      }
     }
 
-    let animationFrameId: number;
+    const startWallMs = performance.now();
 
     const renderLoop = () => {
-      const currentTime = audioElement.currentTime;
+      const currentTime = audioElement
+        ? audioElement.currentTime
+        : (performance.now() - startWallMs) / 1000;
       const progressPercent = Math.min(95, Math.floor((currentTime / totalDuration) * 90) + 10);
       onProgress?.({
         status: 'rendering',
@@ -176,7 +224,15 @@ export async function exportSessionVideo(options: RenderExportOptions): Promise<
       ctx.fillText('✦ ATLAS AI', width - 170, 75);
 
       // 3. Audio Waveform Visualizer in Left Stage
-      analyser.getByteFrequencyData(dataArray);
+      if (analyser) {
+        analyser.getByteFrequencyData(dataArray);
+      } else {
+        for (let i = 0; i < dataArray.length; i++) {
+          dataArray[i] = Math.floor(
+            40 + 60 * Math.abs(Math.sin(currentTime * 4 + i * 0.45))
+          );
+        }
+      }
 
       const waveX = 60;
       const waveY = 170;
@@ -299,21 +355,27 @@ export async function exportSessionVideo(options: RenderExportOptions): Promise<
         ctx.fillText('Formulas & companions will appear here as discussed.', rightX + 24, rightY + 90);
       }
 
-      // Check if audio finished
-      if (!audioElement.ended && !audioElement.paused) {
-        animationFrameId = requestAnimationFrame(renderLoop);
+      // Check if audio or silent timeline finished
+      if (audioElement) {
+        if (!audioElement.ended && (!hasStartedAudio || !audioElement.paused)) {
+          animationFrameId = requestAnimationFrame(renderLoop);
+        } else {
+          finishRecording();
+        }
       } else {
-        cancelAnimationFrame(animationFrameId);
-        mediaRecorder.stop();
+        if (currentTime < totalDuration) {
+          animationFrameId = requestAnimationFrame(renderLoop);
+        } else {
+          finishRecording();
+        }
       }
     };
 
-    audioElement.onended = () => {
-      cancelAnimationFrame(animationFrameId);
-      if (mediaRecorder.state !== 'inactive') {
-        mediaRecorder.stop();
-      }
-    };
+    if (audioElement) {
+      audioElement.onended = () => {
+        finishRecording();
+      };
+    }
 
     animationFrameId = requestAnimationFrame(renderLoop);
   });

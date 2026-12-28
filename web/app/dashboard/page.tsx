@@ -1,17 +1,32 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import DashboardHeader from '@/components/dashboard/DashboardHeader';
 import MentorLauncher from '@/components/dashboard/MentorLauncher';
 import RecentSessionsList from '@/components/dashboard/RecentSessionsList';
 import FlashcardReviewWidget from '@/components/dashboard/FlashcardReviewWidget';
 import { CreateMentorModal } from '@/components/dashboard/CreateMentorModal';
-import { Clock, BookOpen, Award, Flame, Sparkles } from 'lucide-react';
+import {
+  Clock,
+  BookOpen,
+  Award,
+  Flame,
+  Sparkles,
+  LayoutDashboard,
+  Compass,
+  History,
+  PhoneCall,
+  ArrowRight,
+} from 'lucide-react';
 import { IMentor, ISession } from '@atlas/types';
 
-export default function DashboardPage() {
+type DashboardTab = 'overview' | 'explore' | 'history';
+
+function DashboardContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [isLoading, setIsLoading] = useState(true);
   const [userData, setUserData] = useState<any>(null);
   const [stats, setStats] = useState<any>({
@@ -24,6 +39,21 @@ export default function DashboardPage() {
   const [sessions, setSessions] = useState<ISession[]>([]);
   const [flashcards, setFlashcards] = useState<any[]>([]);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+
+  const tabParam = searchParams.get('tab');
+  const activeTab: DashboardTab =
+    tabParam === 'explore' || tabParam === 'history' ? tabParam : 'overview';
+
+  const setActiveTab = (tab: DashboardTab) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (tab === 'overview') {
+      params.delete('tab');
+    } else {
+      params.set('tab', tab);
+    }
+    const qs = params.toString();
+    router.replace(qs ? `/dashboard?${qs}` : '/dashboard', { scroll: false });
+  };
 
   const loadDashboardData = React.useCallback(async () => {
     try {
@@ -56,6 +86,31 @@ export default function DashboardPage() {
     setMentors((prev) => [newMentor, ...prev]);
   };
 
+  // Top 3 quick-launch mentors: prefer user's own or recently called, fallback to first 3
+  const quickMentors = useMemo(() => {
+    const seen = new Set<string>();
+    const ordered: IMentor[] = [];
+
+    sessions.forEach((s) => {
+      const m = typeof s.mentorId === 'object' ? (s.mentorId as IMentor) : null;
+      if (m?._id && !seen.has(m._id)) {
+        seen.add(m._id);
+        ordered.push(m);
+      }
+    });
+
+    mentors.forEach((m) => {
+      if (m._id && !seen.has(m._id) && ordered.length < 3) {
+        seen.add(m._id);
+        ordered.push(m);
+      }
+    });
+
+    return ordered.slice(0, 3);
+  }, [mentors, sessions]);
+
+  const primaryMentor = quickMentors[0];
+
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center text-slate-900">
@@ -87,101 +142,218 @@ export default function DashboardPage() {
         onOpenCreateMentor={() => setIsCreateModalOpen(true)}
       />
 
-      <main className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-10">
-        
-        {/* Top Welcome Banner & Analytics Metrics */}
-        <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="glass-card p-6 rounded-3xl bg-white/60 backdrop-blur-glass border border-white/40 shadow-xl">
-              <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-950 tracking-tight">
+      <main className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+        {/* Compact Welcome + Inline Metrics Strip */}
+        <section className="glass-card p-5 rounded-3xl bg-white/75 backdrop-blur-glass border border-white/50 shadow-lg flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-950 tracking-tight">
                 Welcome back, {userData?.name?.split(' ')[0] || 'Learner'}
               </h1>
-              <p className="text-sm text-slate-500 mt-2">
-                Your conversational AI learning dashboard & spaced-repetition progress
-              </p>
+              {primaryMentor?._id && (
+                <Link
+                  href={`/call/${primaryMentor._id}`}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full modern-btn-black text-xs font-semibold shadow-sm"
+                >
+                  <PhoneCall className="w-3 h-3" />
+                  <span>Resume with {primaryMentor.name.split(' ')[0]}</span>
+                </Link>
+              )}
+              <button
+                onClick={() => setIsCreateModalOpen(true)}
+                className="sm:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-neutral-100 border border-neutral-200 text-xs font-semibold text-slate-800"
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>+ New Mentor</span>
+              </button>
             </div>
-
-            <button
-              onClick={() => setIsCreateModalOpen(true)}
-              className="sm:hidden inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full modern-btn-black text-xs font-semibold"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>+ Create AI Mentor</span>
-            </button>
+            <p className="text-xs text-slate-500">
+              Your voice tutoring workspace, spaced-repetition queue, and mentor studio.
+            </p>
           </div>
 
-          {/* 4 Metrics Cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="glass-card p-5 rounded-3xl bg-white/70 backdrop-blur-glass border border-white/50 shadow-lg hover:shadow-xl transition-all space-y-3">
-              <div className="flex items-center justify-between text-slate-500 text-xs">
-                <span className="font-medium">Tutoring Time</span>
-                <Clock className="w-4 h-4 text-black" />
+          {/* 4 Compact Stat Pills */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="px-4 py-2.5 rounded-2xl bg-neutral-50 border border-neutral-200/70">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                <Clock className="w-3.5 h-3.5 text-slate-700" />
+                <span>Tutoring</span>
               </div>
-              <p className="text-2xl sm:text-3xl font-extrabold text-slate-950">
-                {stats.totalCallMinutes} <span className="text-xs font-normal text-slate-500">mins</span>
+              <p className="text-lg font-extrabold text-slate-950 mt-0.5">
+                {stats.totalCallMinutes} <span className="text-[11px] font-normal text-slate-500">mins</span>
               </p>
-              <p className="text-[11px] text-slate-500">Live Voice Sessions</p>
             </div>
 
-            <div className="glass-card p-5 rounded-3xl bg-white/70 backdrop-blur-glass border border-white/50 shadow-lg hover:shadow-xl transition-all space-y-3">
-              <div className="flex items-center justify-between text-slate-500 text-xs">
-                <span className="font-medium">Concepts Mastered</span>
-                <BookOpen className="w-4 h-4 text-black" />
+            <div className="px-4 py-2.5 rounded-2xl bg-neutral-50 border border-neutral-200/70">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                <BookOpen className="w-3.5 h-3.5 text-slate-700" />
+                <span>Concepts</span>
               </div>
-              <p className="text-2xl sm:text-3xl font-extrabold text-slate-950">
-                {stats.conceptsMastered}
-              </p>
-              <p className="text-[11px] text-slate-500">Key debrief takeaways</p>
+              <p className="text-lg font-extrabold text-slate-950 mt-0.5">{stats.conceptsMastered}</p>
             </div>
 
-            <div className="glass-card p-5 rounded-3xl bg-white/70 backdrop-blur-glass border border-white/50 shadow-lg hover:shadow-xl transition-all space-y-3">
-              <div className="flex items-center justify-between text-slate-500 text-xs">
-                <span className="font-medium">Flashcard Retention</span>
-                <Award className="w-4 h-4 text-black" />
+            <div className="px-4 py-2.5 rounded-2xl bg-neutral-50 border border-neutral-200/70">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                <Award className="w-3.5 h-3.5 text-slate-700" />
+                <span>Retention</span>
               </div>
-              <p className="text-2xl sm:text-3xl font-extrabold text-slate-950">
-                {stats.retentionRate}%
-              </p>
-              <p className="text-[11px] text-slate-500">Anki SM-2 optimal</p>
+              <p className="text-lg font-extrabold text-slate-950 mt-0.5">{stats.retentionRate}%</p>
             </div>
 
-            <div className="glass-card p-5 rounded-3xl bg-white/70 backdrop-blur-glass border border-white/50 shadow-lg hover:shadow-xl transition-all space-y-3">
-              <div className="flex items-center justify-between text-slate-500 text-xs">
-                <span className="font-medium">Active Streak</span>
-                <Flame className="w-4 h-4 text-amber-500 fill-amber-500" />
+            <div className="px-4 py-2.5 rounded-2xl bg-amber-50/70 border border-amber-200/70">
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-amber-800">
+                <Flame className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                <span>Streak</span>
               </div>
-              <p className="text-2xl sm:text-3xl font-extrabold text-slate-950">
-                {stats.learningStreak} <span className="text-xs font-normal text-slate-500">{stats.learningStreak === 1 ? 'day' : 'days'}</span>
+              <p className="text-lg font-extrabold text-slate-950 mt-0.5">
+                {stats.learningStreak}{' '}
+                <span className="text-[11px] font-normal text-slate-600">
+                  {stats.learningStreak === 1 ? 'day' : 'days'}
+                </span>
               </p>
-              <p className="text-[11px] text-amber-600 font-semibold">Keep momentum going!</p>
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* 1. Mentor Launcher Section */}
-        <MentorLauncher
-          mentors={mentors}
-          currentUserId={userData?._id}
-          onOpenCreateMentor={() => setIsCreateModalOpen(true)}
-          onMentorUpdated={loadDashboardData}
-        />
+        {/* Primary Workspace Tabs */}
+        <nav
+          aria-label="Dashboard sections"
+          className="flex items-center gap-1.5 p-1 rounded-2xl bg-neutral-100 border border-neutral-200/80 w-full sm:w-fit overflow-x-auto"
+        >
+          <button
+            onClick={() => setActiveTab('overview')}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-all whitespace-nowrap ${
+              activeTab === 'overview'
+                ? 'bg-white text-black shadow-sm'
+                : 'text-slate-600 hover:text-black'
+            }`}
+          >
+            <LayoutDashboard className="w-3.5 h-3.5" />
+            <span>Overview</span>
+          </button>
 
-        {/* 2-Column Grid: Flashcards & Recent Sessions */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          {/* Flashcards (5 Cols) */}
-          <div className="lg:col-span-5">
-            <FlashcardReviewWidget
-              cards={flashcards}
-              onCardUpdated={loadDashboardData}
-            />
+          <button
+            onClick={() => setActiveTab('explore')}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-all whitespace-nowrap ${
+              activeTab === 'explore'
+                ? 'bg-white text-black shadow-sm'
+                : 'text-slate-600 hover:text-black'
+            }`}
+          >
+            <Compass className="w-3.5 h-3.5" />
+            <span>Mentors & Explore</span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-neutral-100 text-slate-700 border border-neutral-200">
+              {mentors.length}
+            </span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('history')}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-all whitespace-nowrap ${
+              activeTab === 'history'
+                ? 'bg-white text-black shadow-sm'
+                : 'text-slate-600 hover:text-black'
+            }`}
+          >
+            <History className="w-3.5 h-3.5" />
+            <span>History & Flashcards</span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-neutral-100 text-slate-700 border border-neutral-200">
+              {sessions.length}
+            </span>
+          </button>
+        </nav>
+
+        {/* Tab 1: Overview (Personal History & Due Flashcards First) */}
+        {activeTab === 'overview' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Left 7 Cols: Quick Mentors + Recent Sessions */}
+            <div className="lg:col-span-7 space-y-6">
+              {/* Continue Learning (Compact 3-card strip) */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-bold text-slate-950">Continue Learning</h2>
+                  <button
+                    onClick={() => setActiveTab('explore')}
+                    className="text-xs font-semibold text-slate-600 hover:text-black inline-flex items-center gap-1"
+                  >
+                    <span>Browse all {mentors.length} mentors</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {quickMentors.map((m) => (
+                    <Link
+                      key={m._id || m.name}
+                      href={`/call/${m._id || 'default'}`}
+                      className="glass-card p-4 rounded-2xl bg-white/75 border border-neutral-200/80 shadow-sm hover:shadow-md hover:border-slate-300 transition-all flex flex-col justify-between gap-3 group"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-neutral-100 border border-neutral-200 flex items-center justify-center text-xl flex-shrink-0">
+                          {m.avatarUrl || '🧑‍🏫'}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-slate-950 truncate">{m.name}</p>
+                          <p className="text-[11px] text-slate-500 truncate">{m.subject}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700 pt-2 border-t border-neutral-100">
+                        <span className="capitalize">{m.teachingStyle || 'socratic'}</span>
+                        <span className="inline-flex items-center gap-1 text-black group-hover:translate-x-0.5 transition-transform">
+                          <PhoneCall className="w-3 h-3" />
+                          Call
+                        </span>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+
+              {/* Recent Sessions (Personal History right above the fold) */}
+              <div className="space-y-3">
+                <RecentSessionsList sessions={sessions.slice(0, 5)} />
+                {sessions.length > 5 && (
+                  <div className="flex justify-end">
+                    <button
+                      onClick={() => setActiveTab('history')}
+                      className="text-xs font-semibold text-slate-700 hover:text-black inline-flex items-center gap-1"
+                    >
+                      <span>View all {sessions.length} recorded sessions</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Right 5 Cols: Due Flashcards */}
+            <div className="lg:col-span-5">
+              <FlashcardReviewWidget cards={flashcards} onCardUpdated={loadDashboardData} />
+            </div>
           </div>
+        )}
 
-          {/* Recent Sessions (7 Cols) */}
-          <div className="lg:col-span-7">
-            <RecentSessionsList sessions={sessions} />
+        {/* Tab 2: Mentors & Explore */}
+        {activeTab === 'explore' && (
+          <MentorLauncher
+            mentors={mentors}
+            currentUserId={userData?._id}
+            onOpenCreateMentor={() => setIsCreateModalOpen(true)}
+            onMentorUpdated={loadDashboardData}
+          />
+        )}
+
+        {/* Tab 3: History & Flashcards */}
+        {activeTab === 'history' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-7">
+              <RecentSessionsList sessions={sessions} />
+            </div>
+            <div className="lg:col-span-5">
+              <FlashcardReviewWidget cards={flashcards} onCardUpdated={loadDashboardData} />
+            </div>
           </div>
-        </div>
-
+        )}
       </main>
 
       {/* Modal: Create Custom Mentor */}
@@ -191,5 +363,21 @@ export default function DashboardPage() {
         onMentorCreated={handleMentorCreated}
       />
     </div>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center text-slate-900">
+          <div className="w-8 h-8 rounded-full bg-black text-white flex items-center justify-center font-bold animate-pulse">
+            ✦
+          </div>
+        </div>
+      }
+    >
+      <DashboardContent />
+    </Suspense>
   );
 }

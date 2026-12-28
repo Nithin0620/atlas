@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { LogOut, Flame, Plus, Sparkles, User as UserIcon } from 'lucide-react';
+import { LogOut, Plus } from 'lucide-react';
 
 interface DashboardHeaderProps {
   userId?: string;
@@ -59,12 +59,6 @@ function DashboardHeader({
             <Plus className="w-3.5 h-3.5" />
             <span>Create AI Mentor</span>
           </button>
-
-          {/* Streak Counter */}
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-neutral-100 border border-neutral-200 text-xs font-bold text-slate-800 shadow-sm">
-            <Flame className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-            <span>{learningStreak} Day Streak</span>
-          </div>
 
           {/* User Profile Pill */}
           <Link

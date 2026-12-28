@@ -36,45 +36,104 @@ export function MentorLauncher({
 }: MentorLauncherProps) {
   const [viewMode, setViewMode] = useState<ViewMode>('all');
   const [selectedSubject, setSelectedSubject] = useState<string>('all');
+  const [selectedDifficulty, setSelectedDifficulty] = useState<string>('all');
+  const [selectedStyle, setSelectedStyle] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [forkingId, setForkingId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  const isGreatThinker = (m: IMentor) =>
+    m.creatorName === 'Atlas Great Thinkers' ||
+    [
+      'Socrates of Athens',
+      'Richard Feynman',
+      'Albert Einstein',
+      'Mahatma Gandhi',
+      'Alan Turing',
+      'Ada Lovelace',
+    ].includes(m.name);
+
+  const matchesViewMode = React.useCallback(
+    (m: IMentor, mode: ViewMode) => {
+      const isOwner = Boolean(currentUserId && m.creatorId === currentUserId);
+      const isPublic = m.isPublic !== false;
+      const thinker = isGreatThinker(m);
+
+      switch (mode) {
+        case 'studio':
+          return isOwner;
+        case 'thinkers':
+          return thinker;
+        case 'marketplace':
+          return isPublic && !thinker && !isOwner;
+        case 'trending':
+          return isPublic;
+        case 'all':
+        default:
+          return isPublic || isOwner;
+      }
+    },
+    [currentUserId]
+  );
+
+  const categoryCounts = useMemo(() => {
+    return {
+      all: mentors.filter((m) => matchesViewMode(m, 'all')).length,
+      thinkers: mentors.filter((m) => matchesViewMode(m, 'thinkers')).length,
+      trending: mentors.filter((m) => matchesViewMode(m, 'trending')).length,
+      marketplace: mentors.filter((m) => matchesViewMode(m, 'marketplace')).length,
+      studio: mentors.filter((m) => matchesViewMode(m, 'studio')).length,
+    };
+  }, [mentors, matchesViewMode]);
+
+  const mentorsInView = useMemo(
+    () => mentors.filter((m) => matchesViewMode(m, viewMode)),
+    [mentors, viewMode, matchesViewMode]
+  );
+
   const subjects = useMemo(() => {
     const set = new Set<string>();
-    mentors.forEach((m) => {
-      if (m.subject) set.add(m.subject);
+    mentorsInView.forEach((m) => {
+      if (m.subject) set.add(m.subject.trim());
     });
-    return ['all', ...Array.from(set)];
-  }, [mentors]);
+    return ['all', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
+  }, [mentorsInView]);
+
+  React.useEffect(() => {
+    if (selectedSubject !== 'all' && !subjects.includes(selectedSubject)) {
+      setSelectedSubject('all');
+    }
+  }, [subjects, selectedSubject]);
+
+  const hasActiveFilters =
+    selectedSubject !== 'all' ||
+    selectedDifficulty !== 'all' ||
+    selectedStyle !== 'all' ||
+    searchQuery.trim() !== '';
+
+  const resetFilters = () => {
+    setSelectedSubject('all');
+    setSelectedDifficulty('all');
+    setSelectedStyle('all');
+    setSearchQuery('');
+  };
 
   const filteredMentors = useMemo(() => {
-    return mentors
+    const q = searchQuery.trim().toLowerCase();
+    return mentorsInView
       .filter((m) => {
-        // View Mode Filter
-        if (viewMode === 'thinkers') {
-          const isThinker =
-            m.creatorName === 'Atlas Great Thinkers' ||
-            ['Socrates of Athens', 'Richard Feynman', 'Albert Einstein', 'Mahatma Gandhi', 'Alan Turing', 'Ada Lovelace'].includes(m.name);
-          if (!isThinker) return false;
-        } else if (viewMode === 'marketplace') {
-          if (m.isPublic === false) return false;
-        } else if (viewMode === 'studio') {
-          if (currentUserId && m.creatorId && m.creatorId !== currentUserId) return false;
-        }
-
-        // Subject Filter
-        const matchSubject = selectedSubject === 'all' || m.subject === selectedSubject;
-
-        // Search Filter
+        const matchSubject = selectedSubject === 'all' || m.subject?.trim() === selectedSubject;
+        const matchDifficulty = selectedDifficulty === 'all' || m.difficulty === selectedDifficulty;
+        const matchStyle = selectedStyle === 'all' || m.teachingStyle === selectedStyle;
         const matchQuery =
-          !searchQuery ||
-          m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          m.subject.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          m.topic.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          (m.creatorName && m.creatorName.toLowerCase().includes(searchQuery.toLowerCase()));
+          !q ||
+          m.name.toLowerCase().includes(q) ||
+          m.subject.toLowerCase().includes(q) ||
+          m.topic.toLowerCase().includes(q) ||
+          (m.creatorName && m.creatorName.toLowerCase().includes(q)) ||
+          (Array.isArray(m.tags) && m.tags.some((t) => t.toLowerCase().includes(q)));
 
-        return matchSubject && matchQuery;
+        return matchSubject && matchDifficulty && matchStyle && matchQuery;
       })
       .sort((a, b) => {
         if (viewMode === 'trending') {
@@ -84,7 +143,7 @@ export function MentorLauncher({
         }
         return 0;
       });
-  }, [mentors, viewMode, selectedSubject, searchQuery, currentUserId]);
+  }, [mentorsInView, viewMode, selectedSubject, selectedDifficulty, selectedStyle, searchQuery]);
 
   const handleTogglePrivacy = async (mentor: IMentor, e: React.MouseEvent) => {
     e.preventDefault();
@@ -182,54 +241,97 @@ export function MentorLauncher({
       </div>
 
       {/* View Mode Switcher Tabs */}
-      <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-neutral-100 border border-neutral-200/70 text-xs w-full sm:w-fit overflow-x-auto">
-        <button
-          onClick={() => setViewMode('all')}
-          className={`px-3.5 py-1.5 rounded-xl font-semibold transition-all whitespace-nowrap ${
-            viewMode === 'all' ? 'bg-white text-black shadow-sm' : 'text-slate-600 hover:text-black'
-          }`}
-        >
-          All Mentors
-        </button>
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-neutral-100 border border-neutral-200/70 text-xs w-full lg:w-fit overflow-x-auto">
+          <button
+            onClick={() => setViewMode('all')}
+            className={`px-3.5 py-1.5 rounded-xl font-semibold transition-all whitespace-nowrap inline-flex items-center gap-1.5 ${
+              viewMode === 'all' ? 'bg-white text-black shadow-sm' : 'text-slate-600 hover:text-black'
+            }`}
+          >
+            <span>All Mentors</span>
+            <span className="text-[10px] opacity-70">({categoryCounts.all})</span>
+          </button>
 
-        <button
-          onClick={() => setViewMode('thinkers')}
-          className={`px-3.5 py-1.5 rounded-xl font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap ${
-            viewMode === 'thinkers' ? 'bg-sky-500 text-white shadow-sm font-bold' : 'text-slate-600 hover:text-black'
-          }`}
-        >
-          <span>🏛️ Great Thinkers</span>
-        </button>
+          <button
+            onClick={() => setViewMode('studio')}
+            className={`px-3.5 py-1.5 rounded-xl font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap ${
+              viewMode === 'studio' ? 'bg-white text-black shadow-sm' : 'text-slate-600 hover:text-black'
+            }`}
+          >
+            <Lock className="w-3.5 h-3.5 text-indigo-600" />
+            <span>My Studio</span>
+            <span className="text-[10px] opacity-70">({categoryCounts.studio})</span>
+          </button>
 
-        <button
-          onClick={() => setViewMode('trending')}
-          className={`px-3.5 py-1.5 rounded-xl font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap ${
-            viewMode === 'trending' ? 'bg-amber-400 text-black shadow-sm font-bold' : 'text-slate-600 hover:text-black'
-          }`}
-        >
-          <Flame className="w-3.5 h-3.5 text-amber-700" />
-          <span>🔥 Trending</span>
-        </button>
+          <button
+            onClick={() => setViewMode('thinkers')}
+            className={`px-3.5 py-1.5 rounded-xl font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap ${
+              viewMode === 'thinkers' ? 'bg-sky-500 text-white shadow-sm font-bold' : 'text-slate-600 hover:text-black'
+            }`}
+          >
+            <span>🏛️ Great Thinkers</span>
+            <span className="text-[10px] opacity-80">({categoryCounts.thinkers})</span>
+          </button>
 
-        <button
-          onClick={() => setViewMode('marketplace')}
-          className={`px-3.5 py-1.5 rounded-xl font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap ${
-            viewMode === 'marketplace' ? 'bg-white text-black shadow-sm' : 'text-slate-600 hover:text-black'
-          }`}
-        >
-          <Globe className="w-3.5 h-3.5 text-sky-600" />
-          <span>🌐 Community Marketplace</span>
-        </button>
+          <button
+            onClick={() => setViewMode('marketplace')}
+            className={`px-3.5 py-1.5 rounded-xl font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap ${
+              viewMode === 'marketplace' ? 'bg-white text-black shadow-sm' : 'text-slate-600 hover:text-black'
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5 text-sky-600" />
+            <span>Community</span>
+            <span className="text-[10px] opacity-70">({categoryCounts.marketplace})</span>
+          </button>
 
-        <button
-          onClick={() => setViewMode('studio')}
-          className={`px-3.5 py-1.5 rounded-xl font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap ${
-            viewMode === 'studio' ? 'bg-white text-black shadow-sm' : 'text-slate-600 hover:text-black'
-          }`}
-        >
-          <Lock className="w-3.5 h-3.5 text-indigo-600" />
-          <span>🔒 My Studio</span>
-        </button>
+          <button
+            onClick={() => setViewMode('trending')}
+            className={`px-3.5 py-1.5 rounded-xl font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap ${
+              viewMode === 'trending' ? 'bg-amber-400 text-black shadow-sm font-bold' : 'text-slate-600 hover:text-black'
+            }`}
+          >
+            <Flame className="w-3.5 h-3.5 text-amber-700" />
+            <span>Trending</span>
+          </button>
+        </div>
+
+        {/* Difficulty & Teaching Style Filters */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <select
+            aria-label="Filter by difficulty"
+            value={selectedDifficulty}
+            onChange={(e) => setSelectedDifficulty(e.target.value)}
+            className="px-3 py-1.5 rounded-full border border-neutral-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-black"
+          >
+            <option value="all">All Levels</option>
+            <option value="beginner">Beginner</option>
+            <option value="intermediate">Intermediate</option>
+            <option value="advanced">Advanced</option>
+          </select>
+
+          <select
+            aria-label="Filter by teaching style"
+            value={selectedStyle}
+            onChange={(e) => setSelectedStyle(e.target.value)}
+            className="px-3 py-1.5 rounded-full border border-neutral-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-black"
+          >
+            <option value="all">All Styles</option>
+            <option value="socratic">Socratic</option>
+            <option value="direct">Direct</option>
+            <option value="storyteller">Storyteller</option>
+            <option value="coach">Coach</option>
+          </select>
+
+          {hasActiveFilters && (
+            <button
+              onClick={resetFilters}
+              className="px-3 py-1.5 rounded-full bg-neutral-100 hover:bg-neutral-200 text-xs font-semibold text-slate-700 transition-colors"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Subject Filter Pills */}
@@ -251,7 +353,37 @@ export function MentorLauncher({
         </div>
       )}
 
-      {/* Grid of Mentors */}
+      {/* Grid of Mentors or Empty State */}
+      {filteredMentors.length === 0 ? (
+        <div className="glass-card p-10 rounded-3xl bg-white/70 border border-neutral-200/80 text-center space-y-3">
+          <p className="text-sm font-bold text-slate-900">
+            {viewMode === 'studio' && !hasActiveFilters
+              ? 'You have not created or forked any mentors yet.'
+              : 'No mentors match your current filters.'}
+          </p>
+          <p className="text-xs text-slate-500">
+            {viewMode === 'studio' && !hasActiveFilters
+              ? 'Create your own custom AI mentor or fork one from the Community.'
+              : 'Try clearing your filters or switching categories.'}
+          </p>
+          <div className="flex items-center justify-center gap-2 pt-1">
+            {hasActiveFilters && (
+              <button
+                onClick={resetFilters}
+                className="px-4 py-1.5 rounded-full bg-neutral-100 hover:bg-neutral-200 text-xs font-semibold text-slate-800"
+              >
+                Reset Filters
+              </button>
+            )}
+            <button
+              onClick={onOpenCreateMentor}
+              className="px-4 py-1.5 rounded-full modern-btn-black text-xs font-semibold"
+            >
+              + Create AI Mentor
+            </button>
+          </div>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {filteredMentors.map((mentor) => {
           const isOwner = Boolean(currentUserId && mentor.creatorId === currentUserId);
@@ -355,6 +487,7 @@ export function MentorLauncher({
           );
         })}
       </div>
+      )}
     </div>
   );
 }

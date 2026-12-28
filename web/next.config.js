@@ -2,6 +2,10 @@
 const nextConfig = {
   reactStrictMode: true,
 
+  env: {
+    VAPI_PUBLIC_KEY: process.env.VAPI_PUBLIC_KEY,
+  },
+
   images: {
     formats: ['image/avif', 'image/webp'],
     remotePatterns: [
